@@ -61,6 +61,15 @@ impl Workspace {
     /// Append a line to the diagnostic log. Never fails: logging must not stop
     /// an apply.
     pub fn log(&self, message: impl AsRef<str>) {
+        self.append("patcher-diagnostic.log", message.as_ref());
+    }
+
+    /// Append a line to the download log. Never fails, like `log`.
+    pub fn log_download(&self, message: impl AsRef<str>) {
+        self.append("download.log", message.as_ref());
+    }
+
+    fn append(&self, file_name: &str, message: &str) {
         let timestamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_secs())
@@ -68,9 +77,9 @@ impl Workspace {
         if let Ok(mut file) = OpenOptions::new()
             .create(true)
             .append(true)
-            .open(self.dir.join("patcher-diagnostic.log"))
+            .open(self.dir.join(file_name))
         {
-            writeln!(file, "{} {}", timestamp, message.as_ref()).ok();
+            writeln!(file, "{} {}", timestamp, message).ok();
         }
     }
 }

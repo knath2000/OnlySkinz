@@ -135,7 +135,7 @@ export default function Customs({
         </div>
       ) : (
         <div className="flex-1 overflow-y-auto p-4">
-          <div className="grid grid-cols-6 gap-3">
+          <div className="skin-card-grid">
             {customs.map((custom) => (
               <SkinCard
                 key={custom.name}
@@ -143,7 +143,7 @@ export default function Customs({
                 art={
                   <div className="from-charcoal-200 to-charcoal-500 flex h-full items-center justify-center bg-linear-to-b">
                     <FileArchive
-                      size={44}
+                      size={32}
                       strokeWidth={1}
                       className={custom.enabled ? "text-gold-400/80" : "text-ink-muted/60"}
                     />

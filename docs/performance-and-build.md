@@ -1,7 +1,7 @@
 # OnlySkinz Performance Optimizations and Build Notes
 
-> Since 2026-12-27 the `.cv-row` size estimate is 320px, because the skin cards are
-> taller. See `docs/shop-style-skin-cards.md`.
+> Since 2026-12-27 the `.cv-row` size estimate is 220px, to match the current skin
+> cards. See `docs/shop-style-skin-cards.md`.
 
 Session date: 2026-09-18
 
@@ -114,6 +114,18 @@ produces the macOS app bundle at:
 ```text
 src-tauri/target/release/bundle/macos/OnlySkinz.app
 ```
+
+If the build fails with `failed to read plugin permissions` and a path under
+`/Volumes/MyPassport`, the cache in `src-tauri/target` is from the project's old
+drive. Build in a fresh folder instead:
+
+```bash
+CARGO_TARGET_DIR=/tmp/onlyskinz-target npm run tauri -- build --bundles app
+```
+
+The app is then in `/tmp/onlyskinz-target/release/bundle/macos/`. `cargo clean`
+also fixes the cache, but it deletes the backups of installed apps kept in
+`src-tauri/target/previous-app*`, so move those first.
 
 The bundle is ~18 MB with the `mod-tools` sidecar bundled.
 

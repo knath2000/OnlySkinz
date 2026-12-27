@@ -133,7 +133,7 @@ export default function Favorites({
           </div>
         )}
 
-        <div className="grid grid-cols-6 gap-3 p-4">
+        <div className="skin-card-grid p-4">
           {filtered.map(({ key, championName, skinName, dl, chroma }) => {
             const isSelected = (selection[championName] ?? []).includes(skinName);
             return (

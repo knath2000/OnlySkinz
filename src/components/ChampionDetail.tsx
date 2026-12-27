@@ -51,28 +51,28 @@ function BrowseCard({
         baseState.downloaded ? (
           <span
             title="Downloaded"
-            className="bg-success/90 flex h-7 w-7 items-center justify-center rounded-full border border-white/20 shadow-lg"
+            className="bg-success/90 flex h-5.5 w-5.5 items-center justify-center rounded-full border border-white/20 shadow-lg"
           >
-            <Check size={14} strokeWidth={2.5} className="text-white" />
+            <Check size={12} strokeWidth={2.5} className="text-white" />
           </span>
         ) : baseState.isDownloading ? (
-          <span className="bg-gold-400/90 flex h-7 w-7 items-center justify-center rounded-full shadow-lg">
-            <Loader2 size={14} strokeWidth={2} className="animate-spin text-white" />
+          <span className="bg-gold-400/90 flex h-5.5 w-5.5 items-center justify-center rounded-full shadow-lg">
+            <Loader2 size={12} strokeWidth={2} className="animate-spin text-white" />
           </span>
         ) : baseState.available && !busy ? (
           <button
             onClick={() => onDownloadGroup(group)}
-            className="bg-charcoal-600/80 hover:bg-gold-400 hover:text-charcoal-600 focus-visible:outline-gold-200 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white opacity-0 shadow-lg transition-colors group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2"
+            className="bg-charcoal-600/80 hover:bg-gold-400 hover:text-charcoal-600 focus-visible:outline-gold-200 flex h-5.5 w-5.5 cursor-pointer items-center justify-center rounded-full text-white opacity-0 shadow-lg transition-colors group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2"
             title={downloadLabel}
             aria-label={`${downloadLabel}: ${group.base.name}`}
           >
-            <Download size={14} strokeWidth={2} />
+            <Download size={12} strokeWidth={2} />
           </button>
         ) : null
       }
     >
       {group.chromas.length > 0 && (
-        <div className="mt-1 flex flex-wrap justify-center gap-1.5">
+        <div className="mt-1 flex flex-wrap justify-center gap-[3px]">
           {group.chromas.map((chroma) => {
             const cs = downloadKeyState(chroma);
             const canDownload = cs.available && !cs.downloaded && !busy;
@@ -232,7 +232,7 @@ export default function ChampionDetail({
             <span className="text-ink-muted text-sm">No skins available</span>
           </div>
         ) : (
-          <div className="grid grid-cols-6 gap-3">
+          <div className="skin-card-grid">
             {groups.map((group) => (
               <BrowseCard
                 key={group.base.id}

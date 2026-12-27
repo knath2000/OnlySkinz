@@ -78,7 +78,16 @@ body,
    browser reuse the last-rendered size — no scrollbar jitter. */
 .cv-row {
   content-visibility: auto;
-  contain-intrinsic-size: auto 320px;
+  contain-intrinsic-size: auto 220px;
+}
+
+/* Cards are only as tall as their content, so each row starts on one line and
+   short cards leave space below. The window is a fixed 1280px wide. */
+.skin-card-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  align-items: start;
+  gap: 10px;
 }
 
 /* Skin card, modeled on the League shop. The frame is a gold gradient clipped to
@@ -87,11 +96,10 @@ body,
    height. */
 .skin-card {
   --art-h: 150cqw;
-  --cut: 9px;
+  --cut: 7px;
   --step: 2px;
   --frame: linear-gradient(180deg, #8f7a48 0%, #6b5a35 30%, #54452b 70%, #7d5a35 100%);
   position: relative;
-  height: 100%;
   container-type: inline-size;
 }
 
@@ -110,7 +118,6 @@ body,
 }
 
 .skin-card-frame {
-  height: 100%;
   padding: 4px;
   background: var(--frame);
   clip-path: polygon(
@@ -134,10 +141,9 @@ body,
 }
 
 .skin-card-body {
-  --cut: 7px;
+  --cut: 5px;
   position: relative;
   display: flex;
-  height: 100%;
   flex-direction: column;
   background: linear-gradient(180deg, #14130f 0%, #060708 100%);
   clip-path: polygon(
@@ -186,29 +192,27 @@ body,
 .skin-card-notice {
   position: absolute;
   inset: auto 0 0;
-  padding: 5px 4px;
+  padding: 4px 3px;
   background: rgba(0, 0, 0, 0.75);
   color: var(--color-ink);
-  font-size: 11px;
+  font-size: 10px;
   line-height: 1.2;
   text-align: center;
 }
 
 .skin-card-footer {
   display: flex;
-  flex: 1;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  min-height: 54px;
-  padding: 10px 7px 14px;
+  gap: 3px;
+  padding: 6px 5px 10px;
   text-align: center;
 }
 
 .skin-card-name {
   max-width: 100%;
   color: #d9b45c;
-  font-size: 12.5px;
+  font-size: 11px;
   font-weight: 600;
   line-height: 1.25;
   overflow-wrap: anywhere;
@@ -233,8 +237,8 @@ body,
 
 .skin-card-art-corner {
   position: absolute;
-  top: calc(var(--art-h) - 38px);
-  right: 8px;
+  top: calc(var(--art-h) - 31px);
+  right: 6px;
   z-index: 20;
 }
 
@@ -242,8 +246,8 @@ body,
   position: absolute;
   bottom: -2px;
   left: 50%;
-  width: 16px;
-  height: 13px;
+  width: 12px;
+  height: 10px;
   background: linear-gradient(115deg, #b5fbff 0%, #2fd3e0 45%, #0a8fa3 100%);
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
   transform: translateX(-50%);

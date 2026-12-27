@@ -136,7 +136,7 @@ export default function SelectedSkins({
           </div>
         )}
 
-        <div className="grid grid-cols-6 gap-3 p-4">
+        <div className="skin-card-grid p-4">
           {filtered.map(({ championName, skinName, dl, chroma }) => {
             const remove = () => deselect(championName, skinName);
             return (

@@ -217,7 +217,7 @@ export default function MySkins({
                   </div>
                 </div>
 
-                <div className="flex min-w-0 flex-1 flex-wrap gap-2.5">
+                <div className="flex min-w-0 flex-1 flex-wrap items-start gap-2.5">
                   {groups.map((group) => {
                     const baseSelected = selectedSet.has(group.baseSkinName);
                     const selectedChroma = group.chromas.find((c) =>
@@ -229,7 +229,7 @@ export default function MySkins({
                       : false;
 
                     return (
-                      <div key={group.baseSkinName} className="w-35">
+                      <div key={group.baseSkinName} className="w-26">
                         <SkinCard
                           name={group.baseSkinName}
                           art={<SkinThumb championName={champion} skinName={group.baseSkinName} />}
@@ -271,7 +271,7 @@ export default function MySkins({
                               <SelectedBadge />
                             ) : selectedChroma ? (
                               <span
-                                className="block h-5 w-5 rounded-full border-2 border-white shadow-sm"
+                                className="block h-4.5 w-4.5 rounded-full border-2 border-white shadow-sm"
                                 style={{ background: chromaBackground(selectedChroma.colors) }}
                                 title={`Chroma: ${selectedChroma.dl.skin_name}`}
                               />
@@ -294,7 +294,7 @@ export default function MySkins({
                           }
                         >
                           {group.chromas.length > 0 && (
-                            <div className="mt-1 flex flex-wrap justify-center gap-x-1.5 gap-y-1">
+                            <div className="mt-1 flex flex-wrap justify-center gap-x-[3px] gap-y-1">
                               {group.chromas.map((c) => {
                                 const isFav = favorites.has(
                                   favoriteKey(c.dl.champion_name, c.dl.skin_name)
@@ -323,7 +323,7 @@ export default function MySkins({
                                       onClick={() =>
                                         onToggleFavorite(c.dl.champion_name, c.dl.skin_name)
                                       }
-                                      className="focus-visible:outline-gold-200 relative z-20 flex h-4 w-5 cursor-pointer items-center justify-center focus-visible:outline-2"
+                                      className="focus-visible:outline-gold-200 relative z-20 flex h-4 w-4.5 cursor-pointer items-center justify-center focus-visible:outline-2"
                                       title={isFav ? "Remove from favorites" : "Add to favorites"}
                                       aria-label={`${isFav ? "Remove from" : "Add to"} favorites: ${c.dl.skin_name}`}
                                     >

@@ -40,14 +40,22 @@ not in the tabs.
 
 | Tab | Behavior |
 | --- | --- |
-| Champion page | Six columns. Clicking a chroma downloads only that chroma. The card's download button still gets the skin and all its chromas |
+| Champion page | Clicking a chroma downloads only that chroma. The card's download button still gets the skin and all its chromas |
 | My Skins | Same actions as before: select, star, delete, right-click a chroma to delete it |
 | Favorites | Card grid. Click to select, star to remove. Replaces the rows with Select and Unfavorite buttons |
 | Selected | Card grid. Click or X to deselect |
 | Customs | Same card with a file icon as art |
 
-Cards in a row share one height. A skin with many chromas therefore makes its
-whole row tall; Worlds 2018 Kha'Zix, with 25, is the extreme case.
+## Card size
+
+Every tab except My Skins uses `.skin-card-grid`: eight columns, about 122px per
+card. My Skins uses 104px cards (`w-26`) beside the champion name. Both are about
+25% smaller than the first version.
+
+Cards are only as tall as their content, so a skin without chromas ends right
+below its name. Each row still starts on one line, with open space under the
+shorter cards; this was chosen over packed columns. Do not put `height: 100%` back
+on the card, or it will stretch to the tallest one in its row.
 
 ## Related fix
 
@@ -64,6 +72,10 @@ Type checks, Vitest and the Vite build passed. Every tab was then checked at
 - The longest skin names, 25 chromas, a chroma owned without its base skin,
   missing art, an unavailable skin, and the patcher running
 - Scrolling a 793-card My Skins list, with no jumps
+
+The smaller size was checked the same way on all five tabs, except with the
+patcher running. Smooth scrolling of a long My Skins list was not re-measured. The build with these cards was installed in
+`/Applications` on 2026-12-27 and its signature checked, but not yet opened.
 
 Not verified: the packaged app, real downloads, and applying a skin in a game with
 this change.

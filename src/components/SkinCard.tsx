@@ -64,7 +64,7 @@ export function SkinCard({
 
           <div className="skin-card-footer">
             {eyebrow && (
-              <p className="text-ink-secondary w-full truncate text-[11px] leading-tight">
+              <p className="text-ink-secondary w-full truncate text-[10px] leading-tight">
                 {eyebrow}
               </p>
             )}
@@ -87,8 +87,8 @@ export function SkinCard({
             />
           )}
 
-          {topLeft && <div className="absolute top-2 left-2 z-20">{topLeft}</div>}
-          {topRight && <div className="absolute top-2 right-2 z-20">{topRight}</div>}
+          {topLeft && <div className="absolute top-1.5 left-1.5 z-20">{topLeft}</div>}
+          {topRight && <div className="absolute top-1.5 right-1.5 z-20">{topRight}</div>}
           {artCorner && <div className="skin-card-art-corner">{artCorner}</div>}
         </div>
       </div>
@@ -100,8 +100,8 @@ export function SkinCard({
 /** Check badge for the top-right corner of a selected card. */
 export function SelectedBadge() {
   return (
-    <span className="bg-gold-400 pointer-events-none flex h-5 w-5 items-center justify-center rounded-full border border-white/30 shadow-sm">
-      <Check size={11} strokeWidth={3} className="text-charcoal-600" />
+    <span className="bg-gold-400 pointer-events-none flex h-4.5 w-4.5 items-center justify-center rounded-full border border-white/30 shadow-sm">
+      <Check size={10} strokeWidth={3} className="text-charcoal-600" />
     </span>
   );
 }
@@ -125,7 +125,7 @@ export function CardAction({
       title={label}
       aria-label={label}
       className={[
-        "bg-charcoal-600/85 focus-visible:outline-gold-200 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-white/80 shadow transition-colors hover:text-white focus-visible:outline-2",
+        "bg-charcoal-600/85 focus-visible:outline-gold-200 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-white/80 shadow transition-colors hover:text-white focus-visible:outline-2",
         danger ? "hover:bg-error" : "hover:bg-charcoal-100",
       ].join(" ")}
     >
@@ -138,7 +138,7 @@ export function CardAction({
 export function ChromaDot({ colors }: { colors: string[] }) {
   return (
     <span
-      className="mr-1.5 inline-block h-3 w-3 rounded-sm align-[-1px] ring-1 ring-white/40"
+      className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-[-1px] ring-1 ring-white/40"
       style={{ background: chromaBackground(colors) }}
     />
   );
@@ -178,7 +178,7 @@ export function ChromaSwatch({
       onClick={onClick}
       onContextMenu={onContextMenu}
       className={[
-        "ring-offset-charcoal-600 focus-visible:outline-gold-200 relative z-20 flex h-5 w-5 shrink-0 items-center justify-center rounded-sm transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2",
+        "ring-offset-charcoal-600 focus-visible:outline-gold-200 relative z-20 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-sm transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2",
         onClick ? "cursor-pointer" : "cursor-default",
         selected
           ? "ring-gold-300 ring-2 ring-offset-1"
@@ -192,17 +192,17 @@ export function ChromaSwatch({
       style={{ background: chromaBackground(colors) }}
     >
       {(loading || selected) && (
-        <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/65 text-white">
+        <span className="flex h-3 w-3 items-center justify-center rounded-full bg-black/65 text-white">
           {loading ? (
-            <Loader2 size={10} strokeWidth={3} className="animate-spin" />
+            <Loader2 size={9} strokeWidth={3} className="animate-spin" />
           ) : (
-            <Check size={9} strokeWidth={3.5} />
+            <Check size={8} strokeWidth={3.5} />
           )}
         </span>
       )}
       {checked && (
-        <span className="bg-success absolute -right-1 -bottom-1 flex h-3 w-3 items-center justify-center rounded-full ring-1 ring-black/70">
-          <Check size={8} strokeWidth={4} className="text-white" />
+        <span className="bg-success absolute -right-0.5 -bottom-0.5 flex h-2.5 w-2.5 items-center justify-center rounded-full ring-1 ring-black/70">
+          <Check size={7} strokeWidth={4} className="text-white" />
         </span>
       )}
     </button>

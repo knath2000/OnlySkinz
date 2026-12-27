@@ -94,7 +94,8 @@ namespace lol::wad {
             EntryType type = EntryType::Raw;
             bool is_optimal = false;
             std::uint8_t subchunk_count = {};
-            std::uint16_t subchunk_index = {};
+            // 24-bit in the TOC (EntryV3_4::UInt24ME); must not truncate.
+            std::uint32_t subchunk_index = {};
             std::optional<std::string_view> extension = {};
             io::Bytes bytes = {};
             std::size_t size_decompressed = 0;

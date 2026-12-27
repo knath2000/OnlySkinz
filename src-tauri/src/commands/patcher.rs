@@ -344,11 +344,49 @@ fn apply_setup_lock() -> &'static Mutex<()> {
     LOCK.get_or_init(|| Mutex::new(()))
 }
 
+/// Home directory of the user currently logged in at the console.
+///
+/// The app relaunches itself as root, so `app_data_dir()` resolves to
+/// `/var/root/Library/Application Support/...`. That tree is mode `0750`
+/// root:wheel and is *not* readable by the game, which runs as the console
+/// user. The injector's `fopen` hook redirects WAD opens into the overlay
+/// directory, so if the game cannot read that directory `fopen` fails and the
+/// hook silently falls back to the stock WAD — the skin then never appears.
+fn console_user_home() -> Option<PathBuf> {
+    unsafe {
+        let dev_console = std::ffi::CString::new("/dev/console").ok()?;
+        let mut stat: libc::stat = std::mem::zeroed();
+        if libc::stat(dev_console.as_ptr(), &mut stat) != 0 {
+            return None;
+        }
+        let passwd = libc::getpwuid(stat.st_uid);
+        if passwd.is_null() {
+            return None;
+        }
+        let home = std::ffi::CStr::from_ptr((*passwd).pw_dir).to_str().ok()?;
+        if home.is_empty() {
+            None
+        } else {
+            Some(PathBuf::from(home))
+        }
+    }
+}
+
+/// Directory the injector works in (imported mods, overlay, config, log).
+///
+/// Kept in the console user's Application Support rather than root's so the
+/// game process can read the overlay the `fopen` hook serves.
 fn work_dir(app: &AppHandle) -> PathBuf {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .expect("failed to get app data dir");
+    let identifier = app.config().identifier.clone();
+    let dir = console_user_home()
+        .map(|home| {
+            home.join("Library")
+                .join("Application Support")
+                .join(&identifier)
+        })
+        .filter(|dir| dir.parent().is_some_and(|parent| parent.is_dir()))
+        .or_else(|| app.path().app_data_dir().ok())
+        .unwrap_or_else(std::env::temp_dir);
     fs::create_dir_all(&dir).ok();
     dir
 }
@@ -632,8 +670,11 @@ fn start_apply(
     diagnostic_log(
         &log_path,
         format!(
-            "apply requested: generation={} game={} archives={:?}",
-            gen, game_path, zip_paths
+            "apply requested: generation={} game={} work={} archives={:?}",
+            gen,
+            game_path,
+            base.display(),
+            zip_paths
         ),
     );
 
@@ -760,13 +801,52 @@ fn do_apply_skins_bg(
     }
 
     let mods_arg = format!("--mods:{}", mod_names.join("/"));
-    let mkoverlay_args = vec![
+    let mut mkoverlay_args = vec![
         "mkoverlay".into(),
         installed_dir.to_string_lossy().to_string(),
         overlay_dir.to_string_lossy().to_string(),
         format!("--game:{}", game_path),
         mods_arg,
     ];
+
+    // Rose-format mods carry META/rose_sounds.json, which aliases audio banks
+    // inside the WAD (e.g. copy the real skin's SFX bank onto the base skin's).
+    // Without it a mod that replaces the SFX event bank references sound ids the
+    // untouched base audio bank does not have, so those sounds go near-silent.
+    let rose_list = base.join("rose_sounds.tsv");
+    let mut rose_entries = String::new();
+    for mod_name in &mod_names {
+        let meta = installed_dir.join(mod_name).join("META").join("rose_sounds.json");
+        let Ok(raw) = fs::read_to_string(&meta) else { continue };
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) else { continue };
+        let Some(copies) = value.get("copies").and_then(|v| v.as_array()) else { continue };
+        for copy in copies {
+            let wad = copy.get("wad").and_then(|v| v.as_str()).unwrap_or_default();
+            let from = copy.get("from").and_then(|v| v.as_str()).unwrap_or_default();
+            let to = copy.get("to").and_then(|v| v.as_str()).unwrap_or_default();
+            if wad.is_empty() || from.is_empty() || to.is_empty() {
+                continue;
+            }
+            rose_entries.push_str(wad);
+            rose_entries.push('\t');
+            rose_entries.push_str(from);
+            rose_entries.push('\t');
+            rose_entries.push_str(to);
+            rose_entries.push('\n');
+        }
+    }
+    if !rose_entries.is_empty() {
+        fs::write(&rose_list, &rose_entries).map_err(|e| e.to_string())?;
+        diagnostic_log(
+            &log_path,
+            format!(
+                "rose_sounds: {} copies -> {}",
+                rose_entries.lines().count(),
+                rose_list.display()
+            ),
+        );
+        mkoverlay_args.push(format!("--rose:{}", rose_list.to_string_lossy()));
+    }
 
     diagnostic_log(&log_path, format!("overlay start: {}", overlay_dir.display()));
     run_mod_tools(&binary, &mkoverlay_args, &log_path).map_err(|e| {

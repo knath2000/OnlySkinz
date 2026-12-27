@@ -82,6 +82,11 @@ namespace lol {
             std::uint32_t strsize;
         };
 
+        struct LinkeditData {
+            std::uint32_t dataoff;
+            std::uint32_t datasize;
+        };
+
         struct Export {
             struct ReExport {
                 std::string name;
@@ -130,6 +135,7 @@ namespace lol {
         void read_stubs(Stream const& org_stream, std::uint64_t address);
         void read_exports(Stream const& org_stream);
         void read_binding_lazy(Stream const& org_stream);
+        void read_chained_fixups(std::uint32_t dataoff, std::uint32_t datasize);
 
         data_t data_ = {};
         size_t size_ = {};
@@ -277,9 +283,21 @@ namespace lol {
         auto const file_stream = Stream{data, data_size};
         auto stream = file_stream.copy();
         auto const header = stream.read_raw<Header>();
+        auto chained_fixups_off = std::uint32_t{};
+        auto chained_fixups_size = std::uint32_t{};
+        auto has_chained_fixups = false;
         for (auto count = header.ncmds; count; --count) {
             auto cmd_stream = stream.copy();
             auto const command = cmd_stream.read_raw<Command>();
+            if (command.cmd == 0x80000034) {
+                // Modern arm64 binaries (including League) are linked with
+                // chained fixups instead of the legacy LC_DYLD_INFO lazy bind
+                // table. Without this, _fopen cannot be located at all.
+                auto const info = cmd_stream.read_raw<LinkeditData>();
+                chained_fixups_off = info.dataoff;
+                chained_fixups_size = info.datasize;
+                has_chained_fixups = true;
+            }
             if (command.cmd == 0x19) {
                 auto const segment = cmd_stream.read_raw<Segment>();
                 auto& segsec = this->segments.emplace_back(segment);
@@ -298,13 +316,17 @@ namespace lol {
             }
             stream.skip(command.cmdsize);
         }
+
+        if (has_chained_fixups) {
+            read_chained_fixups(chained_fixups_off, chained_fixups_size);
+        }
     }
 
     inline void MachO::parse_file(std::filesystem::path const& filename, std::uint32_t cputype) {
         auto result = std::vector<unsigned char>{};
         if (auto file = std::ifstream(filename, std::ios::binary)) {
             auto beg = file.tellg();
-            file.seekg(std::ios::end);
+            file.seekg(0, std::ios::end);
             auto end = file.tellg();
             file.seekg(std::ios::beg);
             result.resize((std::size_t)(end - beg));
@@ -440,6 +462,209 @@ namespace lol {
                     break;
                 default:
                     throw std::runtime_error("Unknown symbol binding opcode");
+            }
+        }
+    }
+
+    // Walks LC_DYLD_CHAINED_FIXUPS and records every bound import pointer as a
+    // lazy binding entry. On arm64, dyld resolves imports at load time through
+    // chained pointers in __DATA_CONST.__got instead of the legacy lazy bind
+    // stream read by read_binding_lazy(), so find_import_ptr() would otherwise
+    // always return 0 and the patcher would abort with "Failed to find fopen
+    // org" on Apple Silicon.
+    inline void MachO::read_chained_fixups(std::uint32_t dataoff, std::uint32_t datasize) {
+        if (!data_) return;
+        if (std::size_t{dataoff} > size_ || std::size_t{dataoff} + datasize > size_) {
+            throw std::runtime_error("Chained fixups: out of range!");
+        }
+        auto const base = data_ + dataoff;
+
+        auto const read_u16 = [&](std::size_t off) -> std::uint16_t {
+            if (off + 2 > datasize) throw std::runtime_error("Chained fixups: truncated!");
+            std::uint16_t value = {};
+            std::memcpy(&value, base + off, sizeof(value));
+            return value;
+        };
+        auto const read_u32 = [&](std::size_t off) -> std::uint32_t {
+            if (off + 4 > datasize) throw std::runtime_error("Chained fixups: truncated!");
+            std::uint32_t value = {};
+            std::memcpy(&value, base + off, sizeof(value));
+            return value;
+        };
+        auto const read_u64 = [&](std::size_t off) -> std::uint64_t {
+            if (off + 8 > datasize) throw std::runtime_error("Chained fixups: truncated!");
+            std::uint64_t value = {};
+            std::memcpy(&value, base + off, sizeof(value));
+            return value;
+        };
+
+        auto const version = read_u32(0);
+        auto const starts_offset = read_u32(4);
+        auto const imports_offset = read_u32(8);
+        auto const symbols_offset = read_u32(12);
+        auto const imports_count = read_u32(16);
+        auto const imports_format = read_u32(20);
+        auto const symbols_format = read_u32(24);
+
+        if (version != 0) {
+            throw std::runtime_error("Chained fixups: unsupported version!");
+        }
+        if (symbols_format != 0) {
+            // 1 means zlib-compressed symbol strings. Not used by League; rather
+            // than silently mis-parse, fail loudly.
+            throw std::runtime_error("Chained fixups: compressed symbols unsupported!");
+        }
+        if (imports_format < 1 || imports_format > 3) {
+            throw std::runtime_error("Chained fixups: unsupported imports format!");
+        }
+
+        auto const import_stride = imports_format == 1 ? std::size_t{4} : std::size_t{8};
+        auto imports = std::vector<std::string>{};
+        imports.reserve(imports_count);
+        for (std::uint32_t i = 0; i != imports_count; ++i) {
+            auto const off = std::size_t{imports_offset} + std::size_t{i} * import_stride;
+            auto const raw = imports_format == 3 ? read_u64(off) : read_u32(off);
+            auto const name_offset = imports_format == 3 ? std::uint32_t(raw >> 32) : std::uint32_t(raw >> 9);
+            auto const name_off = std::size_t{symbols_offset} + name_offset;
+            if (name_off >= datasize) {
+                throw std::runtime_error("Chained fixups: import name out of range!");
+            }
+            auto const name_begin = base + name_off;
+            auto const remaining = datasize - name_off;
+            auto const name_end = (unsigned char const*)std::memchr(name_begin, 0, remaining);
+            if (!name_end) {
+                throw std::runtime_error("Chained fixups: unterminated import name!");
+            }
+            imports.emplace_back((char const*)name_begin, (char const*)name_end);
+        }
+
+        auto const seg_count = read_u32(starts_offset);
+        auto const seg_offsets_off = std::size_t{starts_offset} + 4;
+        if (!seg_count) return;
+
+        // The preferred image base is the vmaddr of the first segment with a
+        // file mapping (__TEXT); __PAGEZERO has no file contents.
+        auto image_base = std::uint64_t{};
+        for (auto const& segment : segments) {
+            if (segment.filesize != 0) {
+                image_base = segment.vmaddr;
+                break;
+            }
+        }
+
+        auto const segment_for_vm = [&](std::uint64_t vm) -> SegSec const* {
+            for (auto const& segment : segments) {
+                if (segment.filesize == 0) continue;
+                if (vm >= segment.vmaddr && vm < segment.vmaddr + segment.vmsize) {
+                    return &segment;
+                }
+            }
+            return nullptr;
+        };
+
+        for (std::uint32_t si = 0; si != seg_count; ++si) {
+            auto const seg_info_offset = read_u32(seg_offsets_off + std::size_t{si} * 4);
+            if (!seg_info_offset) continue;
+
+            auto const info_off = std::size_t{starts_offset} + seg_info_offset;
+            auto const page_size = read_u16(info_off + 4);
+            auto const pointer_format = read_u16(info_off + 6);
+            auto const segment_offset = read_u64(info_off + 8);
+            auto const page_count = read_u16(info_off + 20);
+            auto const page_starts_off = info_off + 22;
+            if (!page_size || !page_count) continue;
+
+            auto stride = std::uint64_t{4};
+            auto bind_bit = 63;
+            auto next_bits = 12;
+            auto ordinal_bits = 24;
+            switch (pointer_format) {
+                case 1:  // DYLD_CHAINED_PTR_ARM64E
+                case 9:  // DYLD_CHAINED_PTR_ARM64E_USERLAND
+                    stride = 8;
+                    bind_bit = 62;
+                    next_bits = 11;
+                    ordinal_bits = 16;
+                    break;
+                case 7:  // DYLD_CHAINED_PTR_ARM64E_KERNEL
+                    stride = 4;
+                    bind_bit = 62;
+                    next_bits = 11;
+                    ordinal_bits = 16;
+                    break;
+                case 12:  // DYLD_CHAINED_PTR_ARM64E_USERLAND24
+                    stride = 8;
+                    bind_bit = 62;
+                    next_bits = 11;
+                    ordinal_bits = 24;
+                    break;
+                case 2:   // DYLD_CHAINED_PTR_64
+                case 6:   // DYLD_CHAINED_PTR_64_OFFSET
+                    stride = 4;
+                    bind_bit = 63;
+                    next_bits = 12;
+                    ordinal_bits = 24;
+                    break;
+                default:
+                    // Unknown format: skip the segment rather than mis-walk it.
+                    continue;
+            }
+
+            auto const seg_vm = image_base + segment_offset;
+            auto const next_mask = (std::uint64_t{1} << next_bits) - 1;
+            auto const ordinal_mask = (std::uint64_t{1} << ordinal_bits) - 1;
+
+            for (std::uint32_t page = 0; page != page_count; ++page) {
+                auto const page_start = read_u16(page_starts_off + std::size_t{page} * 2);
+                if (page_start == 0xFFFF) continue;
+
+                auto page_offsets = std::vector<std::uint16_t>{};
+                if (page_start & 0x8000) {
+                    // Multiple chain starts on this page: page_start is an index
+                    // into the chain_starts array that follows page_start[].
+                    auto const chain_array_off = page_starts_off + std::size_t{page_count} * 2;
+                    auto const first = std::size_t(page_start & 0x7FFFu);
+                    for (auto k = std::size_t{first};; ++k) {
+                        auto const value = read_u16(chain_array_off + k * 2);
+                        page_offsets.push_back(value & 0x7FFF);
+                        if (value & 0x8000) break;
+                    }
+                } else {
+                    page_offsets.push_back(page_start);
+                }
+
+                for (auto const offset_in_page : page_offsets) {
+                    auto vm = seg_vm + std::uint64_t{page} * page_size + offset_in_page;
+                    for (;;) {
+                        auto const segment = segment_for_vm(vm);
+                        if (!segment) break;
+
+                        auto const file_off =
+                            std::size_t{segment->fileoff} + std::size_t{vm - segment->vmaddr};
+                        if (file_off + 8 > size_) break;
+
+                        std::uint64_t pointer = {};
+                        std::memcpy(&pointer, data_ + file_off, sizeof(pointer));
+                        auto const is_bind = (pointer >> bind_bit) & 1;
+                        auto const next = (pointer >> 51) & next_mask;
+
+                        if (is_bind) {
+                            auto const ordinal = std::uint32_t(pointer & ordinal_mask);
+                            if (ordinal < imports.size() && !imports[ordinal].empty()) {
+                                binding_lazy[imports[ordinal]] = MachO::BindingLazy{
+                                    .binding_type = 1,
+                                    .sym_flags = 0,
+                                    .segment = std::uint8_t(segment - segments.data()),
+                                    .lib_ord = 0,
+                                    .address = vm - segment->vmaddr,
+                                };
+                            }
+                        }
+
+                        if (!next) break;
+                        vm += next * stride;
+                    }
+                }
             }
         }
     }

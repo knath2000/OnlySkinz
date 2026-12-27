@@ -13,21 +13,15 @@ using namespace lol::wad;
 
 auto Archive::read_from_toc(io::Bytes src, TOC const& toc) -> Archive {
     lol_trace_func(lol_trace_var("{}", toc.entries.size()));
-    auto descriptors_by_checksum = std::unordered_map<std::uint64_t, EntryData>{};
-    descriptors_by_checksum.reserve(toc.entries.size());
     auto archive = Archive{};
     for (auto const& entry : toc.entries) {
-        if (entry.loc.checksum) {
-            if (auto old = descriptors_by_checksum.find(entry.loc.checksum); old != descriptors_by_checksum.end()) {
-                archive.entries[entry.name] = old->second;
-                continue;
-            }
-        }
-        auto data = EntryData::from_loc(src, entry.loc);
-        archive.entries[entry.name] = data;
-        if (entry.loc.checksum) {
-            descriptors_by_checksum[entry.loc.checksum] = data;
-        }
+        // Do NOT deduplicate by checksum here. Two entries can share the same
+        // compressed data but carry different subchunk metadata. Reusing the
+        // first entry's EntryData would overwrite the second one's
+        // subchunk_index, and the game then rejects the rewritten WAD with
+        // "WadFile mount failed / Inconsistent". from_loc only creates a view
+        // over the same source bytes, so no data is copied by doing this.
+        archive.entries[entry.name] = EntryData::from_loc(src, entry.loc);
     }
     archive.signature = toc.signature;
     return archive;
@@ -127,6 +121,13 @@ auto Archive::write_to_file(fs::path const& path) const -> void {
             auto checksum = data.checksum();
             if (auto j = loc_by_checksum.find(checksum); j != loc_by_checksum.end()) {
                 loc = j->second;
+                // Data is shared by checksum, but subchunk metadata is
+                // per-entry. Keep this entry's own values instead of inheriting
+                // the first duplicate's, or the WAD becomes inconsistent.
+                loc.type = data.type();
+                loc.subchunk_count = data.subchunk_count();
+                loc.subchunk_index = data.subchunk_index();
+                loc.size_decompressed = data.size_decompressed();
             } else {
                 loc = {
                     .type = data.type(),

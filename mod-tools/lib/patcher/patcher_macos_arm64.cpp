@@ -219,42 +219,52 @@ struct Context {
         if (!(off_fopen_ptr = macho.find_import_ptr("_fopen"))) {
             throw std::runtime_error("Failed to find fopen org");
         }
+
+        patch_log("scan ok: wad_verify=%#llx fopen_slot=%#llx",
+                  (unsigned long long)off_wad_verify,
+                  (unsigned long long)off_fopen_ptr);
     }
 
-    auto patch(Process const& process) -> void {
-        auto const ptr_fopen_hook = process.Allocate<Payload_fopen_hook>();
-        auto const ptr_wad_verify = process.Rebase<Payload_wad_verify>(off_wad_verify);
-
-        // Resolve fopen via dlsym. The dyld shared cache is mapped at the same
-        // virtual address in every process on the same boot, so this address is
-        // valid inside the game process too.
-        auto real_fopen = (PtrStorage)dlsym(RTLD_DEFAULT, "fopen");
-        if (!real_fopen) {
-            throw std::runtime_error("dlsym failed to resolve fopen");
-        }
-
-        auto payload_fopen = Payload_fopen_hook{};
-        payload_fopen.original_fopen = real_fopen;
-        payload_fopen.fopen_org_ptr = (PtrStorage)ptr_fopen_hook + offsetof(Payload_fopen_hook, original_fopen);
-        memcpy(payload_fopen.fopen_hook, fopen_hook_shellcode_beg, sizeof(Payload_fopen_hook::fopen_hook));
-        memcpy(payload_fopen.prefix, prefix.c_str(), prefix.size() + 1);
-
-        auto payload_wad_verify = Payload_wad_verify{};
-        payload_wad_verify.fopen_hook_ptr = (PtrStorage)ptr_fopen_hook;
+    auto patch(Process const& process, bool patch_wad_verify, bool patch_fopen) -> void {
+        auto const ptr_fopen_hook =
+            patch_fopen ? process.Allocate<Payload_fopen_hook>() : Ptr<Payload_fopen_hook>{};
 
         // Write shellcode to newly allocated memory (not code-signed).
         // Each step is logged on failure: without a debugger attached the
         // kernel may refuse to make memory executable in another process, and
         // the log needs to say exactly which call was rejected.
-        ptr_fopen_hook_addr = (PtrStorage)ptr_fopen_hook;
-        patch_step("hook: mark writable", [&] { process.MarkWritable(ptr_fopen_hook); });
-        patch_step("hook: write payload", [&] { process.Write(ptr_fopen_hook, payload_fopen); });
-        patch_step("hook: mark executable", [&] { process.MarkExecutable(ptr_fopen_hook); });
+        if (patch_fopen) {
+            // Resolve fopen via dlsym. The dyld shared cache is mapped at the
+            // same virtual address in every process on the same boot, so this
+            // address is valid inside the game process too.
+            auto real_fopen = (PtrStorage)dlsym(RTLD_DEFAULT, "fopen");
+            if (!real_fopen) {
+                throw std::runtime_error("dlsym failed to resolve fopen");
+            }
+
+            auto payload_fopen = Payload_fopen_hook{};
+            payload_fopen.original_fopen = real_fopen;
+            payload_fopen.fopen_org_ptr =
+                (PtrStorage)ptr_fopen_hook + offsetof(Payload_fopen_hook, original_fopen);
+            memcpy(payload_fopen.fopen_hook, fopen_hook_shellcode_beg, sizeof(Payload_fopen_hook::fopen_hook));
+            memcpy(payload_fopen.prefix, prefix.c_str(), prefix.size() + 1);
+
+            ptr_fopen_hook_addr = (PtrStorage)ptr_fopen_hook;
+            patch_step("hook: mark writable", [&] { process.MarkWritable(ptr_fopen_hook); });
+            patch_step("hook: write payload", [&] { process.Write(ptr_fopen_hook, payload_fopen); });
+            patch_step("hook: mark executable", [&] { process.MarkExecutable(ptr_fopen_hook); });
+        }
 
         // Write wad_verify bypass (modifies __TEXT.__text).
-        patch_step("wad_verify: mark writable", [&] { process.MarkWritable(ptr_wad_verify); });
-        patch_step("wad_verify: write bypass", [&] { process.Write(ptr_wad_verify, payload_wad_verify); });
-        patch_step("wad_verify: mark executable", [&] { process.MarkExecutable(ptr_wad_verify); });
+        if (patch_wad_verify) {
+            auto const ptr_wad_verify = process.Rebase<Payload_wad_verify>(off_wad_verify);
+            auto payload_wad_verify = Payload_wad_verify{};
+            payload_wad_verify.fopen_hook_ptr = (PtrStorage)ptr_fopen_hook;
+
+            patch_step("wad_verify: mark writable", [&] { process.MarkWritable(ptr_wad_verify); });
+            patch_step("wad_verify: write bypass", [&] { process.Write(ptr_wad_verify, payload_wad_verify); });
+            patch_step("wad_verify: mark executable", [&] { process.MarkExecutable(ptr_wad_verify); });
+        }
     }
 };
 
@@ -271,6 +281,10 @@ auto patcher::run(std::function<void(Message, char const*)> update,
     ctx.set_prefix(profile_path);
     (void)config_path;
     auto const scan_only = opts == "scan-only";
+    auto const wad_only = opts == "wad-verify-only";
+    auto const fopen_only = opts == "fopen-only";
+    auto const patch_fopen = !wad_only;
+    auto const patch_wad_verify = !fopen_only;
 
     // Refuse to inject when the game was patched after the overlay was built: the
     // overlay's WADs no longer match this build, and serving them makes the
@@ -321,75 +335,102 @@ auto patcher::run(std::function<void(Message, char const*)> update,
             update(M_FOUND, "");
             auto process = Process::Open(pid);
 
+            // Attach can land before dyld has mapped the main image. Wait for a
+            // valid task base (same guard as the Intel path) so the Mach-O scan
+            // and mach_vm_* calls do not fail on a half-initialized task.
+            if (!process.WaitInitialized(5000)) {
+                throw std::runtime_error("League process did not initialize");
+            }
+
             update(M_SCAN, "");
             ctx.scan(process);
 
-            if (overlay_stale()) {
-                throw PatcherStaleOverlay(
-                    "Game was updated since these skins were applied; re-apply your skins.");
-            }
-
-            // Check if this process was already patched (e.g. by a previous patcher
-            // instance). Read the first 8 bytes at wad_verify - if they match our
-            // "return true" shellcode, skip straight to waiting for exit.
-            {
-                auto const ptr_wad_verify = process.Rebase(ctx.off_wad_verify);
-                unsigned char probe[8] = {};
-                Payload_wad_verify expected{};
-                if (process.TryReadMemory((void*)(uintptr_t)ptr_wad_verify, probe, sizeof(probe))
-                    && std::memcmp(probe, expected.return_true, sizeof(probe)) == 0) {
-                    // Already patched — just wait for this game to exit
-                    patch_log("pid=%u already patched, waiting for exit", pid);
-                    last_patched_pid = pid;
-                    update(M_WAIT_EXIT, "");
-                    run_until_or(
-                        3h,
-                        Intervals{5s, 10s, 15s},
-                        [&] { return process.IsExited(); },
-                        []() -> bool { throw PatcherTimeout(std::string("Timed out exit")); });
-                    update(M_DONE, "");
-                    continue;
+            if (!scan_only) {
+                if (overlay_stale()) {
+                    throw PatcherStaleOverlay(
+                        "Game was updated since these skins were applied; re-apply your skins.");
                 }
-            }
 
-            update(M_PATCH, "");
-
-            // Phase 1: Freeze process, write shellcode + wad_verify bypass.
-            //
-            // Freezing is done with task_suspend rather than ptrace. League
-            // denies debugger attachment within milliseconds of launching, and
-            // the kernel answers an attach attempt by killing the caller, so
-            // ptrace is not usable here at all. task_suspend goes through the
-            // task port we already hold and never makes us a debugger.
-            process.Suspend();
-            {
-                struct ResumeGuard {
-                    Process const& process;
-                    ~ResumeGuard() noexcept { process.Resume(); }
-                } resume_guard{process};
-
-                ctx.patch(process);
-            }
-            patch_log("patched pid=%u", pid);
-
-            // Phase 2: Wait for dyld to resolve fopen lazy binding, then overwrite
-            // with our hook. macOS 26 eagerly resolves lazy bindings after process
-            // resume, so we must wait for resolution before overwriting.
-            {
-                auto const ptr_fopen_ptr = process.Rebase(ctx.off_fopen_ptr);
-                auto const real_fopen = (PtrStorage)dlsym(RTLD_DEFAULT, "fopen");
-                PtrStorage current = 0;
-
-                for (int i = 0; i < 5000; i++) {
-                    if (!process.TryReadMemory((void*)(uintptr_t)ptr_fopen_ptr, &current, sizeof(current))) {
-                        break;
+                // Check if this process was already patched by a previous patcher
+                // instance. Only a wad_verify-only run can be skipped safely: for
+                // a full patch we simply re-apply both writes, which is harmless.
+                if (patch_wad_verify && !patch_fopen) {
+                    auto const ptr_wad_verify = process.Rebase(ctx.off_wad_verify);
+                    unsigned char probe[8] = {};
+                    Payload_wad_verify expected{};
+                    if (process.TryReadMemory((void*)(uintptr_t)ptr_wad_verify, probe, sizeof(probe))
+                        && std::memcmp(probe, expected.return_true, sizeof(probe)) == 0) {
+                        // Already patched — just wait for this game to exit
+                        patch_log("pid=%u already patched, waiting for exit", pid);
+                        last_patched_pid = pid;
+                        update(M_WAIT_EXIT, "");
+                        run_until_or(
+                            3h,
+                            Intervals{5s, 10s, 15s},
+                            [&] { return process.IsExited(); },
+                            []() -> bool { throw PatcherTimeout(std::string("Timed out exit")); });
+                        update(M_DONE, "");
+                        continue;
                     }
-                    if (current == real_fopen) {
-                        PtrStorage hook_addr = ctx.ptr_fopen_hook_addr;
-                        process.WriteMemory((void*)(uintptr_t)ptr_fopen_ptr, &hook_addr, sizeof(hook_addr));
-                        break;
+                }
+
+                update(M_PATCH, "");
+
+                // Phase 1: Freeze process, write shellcode + wad_verify bypass.
+                //
+                // Freezing is done with task_suspend rather than ptrace. League
+                // denies debugger attachment within milliseconds of launching, and
+                // the kernel answers an attach attempt by killing the caller, so
+                // ptrace is not usable here at all. task_suspend goes through the
+                // task port we already hold and never makes us a debugger.
+                process.Suspend();
+                {
+                    struct ResumeGuard {
+                        Process const& process;
+                        ~ResumeGuard() noexcept { process.Resume(); }
+                    } resume_guard{process};
+
+                    ctx.patch(process, patch_wad_verify, patch_fopen);
+                }
+                patch_log("patched pid=%u", pid);
+
+                // Phase 2: Point the _fopen import slot at the hook. With chained
+                // fixups the slot is resolved at load time; the wait keeps this
+                // safe for very early attaches.
+                if (patch_fopen) {
+                    auto const ptr_fopen_ptr = process.Rebase(ctx.off_fopen_ptr);
+                    auto const real_fopen = (PtrStorage)dlsym(RTLD_DEFAULT, "fopen");
+                    PtrStorage current = 0;
+                    auto wrote_hook = false;
+
+                    for (int i = 0; i < 5000; i++) {
+                        if (!process.TryReadMemory((void*)(uintptr_t)ptr_fopen_ptr, &current, sizeof(current))) {
+                            break;
+                        }
+                        if (current == real_fopen) {
+                            PtrStorage hook_addr = ctx.ptr_fopen_hook_addr;
+                            // With chained fixups the _fopen slot lives in
+                            // __DATA_CONST.__got, which dyld marks read-only
+                            // (SG_READ_ONLY) once binding is done. mach_vm_write
+                            // on it fails with KERN_PROTECTION_FAILURE unless the
+                            // page is first made writable with VM_PROT_COPY.
+                            patch_step("fopen: mark got writable", [&] {
+                                process.MarkMemoryWritable((void*)(uintptr_t)ptr_fopen_ptr, sizeof(hook_addr));
+                            });
+                            patch_step("fopen: write got hook", [&] {
+                                process.WriteMemory((void*)(uintptr_t)ptr_fopen_ptr, &hook_addr, sizeof(hook_addr));
+                            });
+                            wrote_hook = true;
+                            break;
+                        }
+                        sleep_ms(1);
                     }
-                    sleep_ms(1);
+
+                    if (!wrote_hook) {
+                        patch_log("fopen hook NOT installed: slot never matched dlsym (current=%#llx expected=%#llx)",
+                                  (unsigned long long)current,
+                                  (unsigned long long)real_fopen);
+                    }
                 }
             }
 

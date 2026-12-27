@@ -162,10 +162,39 @@ auto Index::add_overlay_mod(Index const& game, Index const& mod) -> void {
         if (combined_mounted == mounts.end()) {
             combined_mounted = mounts.emplace_hint(combined_mounted, base_mounted->name(), *base_mounted);
         }
-        combined_mounted->second.archive.merge_in(mod_mounted_archive);
+
+        // A WAD entry that also exists in another game WAD must keep the same
+        // data in every mounted WAD: the game refuses to mount two WADs that
+        // share an entry name with different checksums ("WadFile mount failed /
+        // Inconsistent"). The historical workaround propagated a full copy of
+        // the other WAD into the overlay, which is what created the multi-GB
+        // Map11/Map12 leak for a champion-only mod, and that copy is then
+        // removed by the map filter. Instead, leave the base entry untouched
+        // here and let the game read the other WAD's version.
+        auto filtered_archive = mod_mounted_archive;
+        for (auto it = filtered_archive.entries.begin(); it != filtered_archive.entries.end();) {
+            auto available_elsewhere = false;
+            for (auto const& [extra_mount_name, extra_mounted] : game.mounts) {
+                if (&extra_mounted == base_mounted) continue;
+                if (extra_mounted.archive.entries.contains(it->first)) {
+                    available_elsewhere = true;
+                    break;
+                }
+            }
+            if (available_elsewhere) {
+                logi("Skipping shared entry {:#016x} from {} (present in another game wad)",
+                     it->first,
+                     mod_mounted.second.relpath.generic_string());
+                it = filtered_archive.entries.erase(it);
+            } else {
+                ++it;
+            }
+        }
+
+        combined_mounted->second.archive.merge_in(filtered_archive);
         for (auto const& [extra_mount_name, extra_mounted] : game.mounts) {
             if (&extra_mounted == base_mounted) continue;
-            auto overlap_archive = extra_mounted.archive.overlaping(mod_mounted_archive);
+            auto overlap_archive = extra_mounted.archive.overlaping(filtered_archive);
             if (overlap_archive.entries.empty()) continue;
             auto combined = mounts.find(extra_mount_name);
             if (combined == mounts.end()) {

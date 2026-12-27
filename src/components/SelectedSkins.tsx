@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo } from "react";
-import { Layers, Check, X } from "lucide-react";
+import { Layers, X } from "lucide-react";
 import { lookupChromaInfo, ensureChromaInfo, ensureSkinIds } from "../hooks/useSkinData";
 import { useCatalogVersion } from "../lib/catalog";
-import { SkinThumb, ChampAvatar } from "./SkinMedia";
+import { SkinThumb } from "./SkinMedia";
+import { SkinCard, SelectedBadge, CardAction, ChromaDot } from "./SkinCard";
 import type { DownloadedSkin, SkinSelection } from "../types";
 
 interface SelectedSkinsProps {
@@ -135,71 +136,31 @@ export default function SelectedSkins({
           </div>
         )}
 
-        <div className="flex flex-col">
+        <div className="grid grid-cols-6 gap-3 p-4">
           {filtered.map(({ championName, skinName, dl, chroma }) => {
-            const swatch = chroma
-              ? chroma.colors[1]
-                ? `linear-gradient(135deg, ${chroma.colors[0]} 0% 50%, ${chroma.colors[1]} 50% 100%)`
-                : chroma.colors[0]
-              : undefined;
-
+            const remove = () => deselect(championName, skinName);
             return (
-              <div
+              <SkinCard
                 key={`${championName}::${skinName}`}
-                className="cv-row border-border flex items-center gap-3 border-b px-4 py-3"
-              >
-                <div className="flex w-40 shrink-0 items-center gap-2.5">
-                  <ChampAvatar championName={championName} />
-                  <div className="min-w-0">
-                    <p className="text-ink truncate text-xs font-medium">{championName}</p>
-                    <p className="text-ink-muted truncate text-[10px]">
-                      {chroma ? "Chroma" : "Skin"}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="ring-gold-400 ring-offset-charcoal-400 relative h-24 w-32 shrink-0 overflow-hidden rounded ring-2 ring-offset-1">
-                  <SkinThumb championName={championName} skinName={skinName} />
-
-                  <div className="bg-gold-400 absolute top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full border border-white/30 shadow-sm">
-                    <Check size={11} strokeWidth={3} className="text-charcoal-600" />
-                  </div>
-
-                  <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/80 via-black/40 to-transparent px-1.5 pt-4 pb-1">
-                    <p className="line-clamp-2 text-[10px] leading-tight text-white/90">
-                      {skinName}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex min-w-0 flex-1 flex-col gap-2">
-                  <div className="flex items-center gap-2">
-                    {chroma && swatch && (
-                      <span
-                        className="ring-charcoal-50/30 inline-block h-4 w-4 shrink-0 rounded-sm ring-1"
-                        style={{ background: swatch }}
-                        title={skinName}
-                      />
-                    )}
-                    <span className="text-ink truncate text-sm">{skinName}</span>
-                  </div>
-
-                  {!dl && (
-                    <span className="text-ink-muted text-[11px]">
-                      Not downloaded — deselect or download it again
-                    </span>
-                  )}
-
-                  <button
-                    onClick={() => deselect(championName, skinName)}
-                    disabled={patcherActive}
-                    className="border-border text-ink-secondary hover:text-error hover:border-error/40 flex w-fit cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors disabled:pointer-events-none disabled:opacity-30"
-                  >
-                    <X size={12} strokeWidth={2} />
-                    Deselect
-                  </button>
-                </div>
-              </div>
+                name={skinName}
+                eyebrow={championName}
+                nameIcon={chroma && <ChromaDot colors={chroma.colors} />}
+                art={<SkinThumb championName={championName} skinName={skinName} />}
+                selected
+                dimmed={patcherActive || !dl}
+                notice={dl ? undefined : "Not downloaded"}
+                title={`${skinName}\n${dl ? "Click to deselect" : "Deselect or download it again"}`}
+                onClick={remove}
+                disabled={patcherActive}
+                topRight={<SelectedBadge />}
+                topLeft={
+                  !patcherActive && (
+                    <CardAction danger label="Deselect" onClick={remove}>
+                      <X size={11} strokeWidth={2.5} />
+                    </CardAction>
+                  )
+                }
+              />
             );
           })}
         </div>

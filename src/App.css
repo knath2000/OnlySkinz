@@ -78,7 +78,176 @@ body,
    browser reuse the last-rendered size — no scrollbar jitter. */
 .cv-row {
   content-visibility: auto;
-  contain-intrinsic-size: auto 132px;
+  contain-intrinsic-size: auto 320px;
+}
+
+/* Skin card, modeled on the League shop. The frame is a gold gradient clipped to
+   a notched outline: full width at the head and footer, stepped in beside the
+   art. cqw ties the lower step to the bottom of the art, whatever the footer
+   height. */
+.skin-card {
+  --art-h: 150cqw;
+  --cut: 9px;
+  --step: 2px;
+  --frame: linear-gradient(180deg, #8f7a48 0%, #6b5a35 30%, #54452b 70%, #7d5a35 100%);
+  position: relative;
+  height: 100%;
+  container-type: inline-size;
+}
+
+.skin-card:hover {
+  --frame: linear-gradient(180deg, #d9bd74 0%, #a5894c 30%, #85693a 70%, #b98a4f 100%);
+}
+
+.skin-card[data-selected="true"] {
+  --frame: linear-gradient(180deg, #fdf0c4 0%, #e8c44a 25%, #c89b3c 70%, #f5d77a 100%);
+  filter: drop-shadow(0 0 5px rgba(232, 196, 74, 0.5));
+}
+
+.skin-card:has(.skin-card-hit:focus-visible) {
+  outline: 2px solid var(--color-gold-200);
+  outline-offset: 3px;
+}
+
+.skin-card-frame {
+  height: 100%;
+  padding: 4px;
+  background: var(--frame);
+  clip-path: polygon(
+    var(--cut) 0,
+    calc(100% - var(--cut)) 0,
+    100% var(--cut),
+    100% 25cqw,
+    calc(100% - var(--step)) calc(25cqw + 4px),
+    calc(100% - var(--step)) calc(var(--art-h) - 4px),
+    100% var(--art-h),
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    var(--cut) 100%,
+    0 calc(100% - var(--cut)),
+    0 var(--art-h),
+    var(--step) calc(var(--art-h) - 4px),
+    var(--step) calc(25cqw + 4px),
+    0 25cqw,
+    0 var(--cut)
+  );
+}
+
+.skin-card-body {
+  --cut: 7px;
+  position: relative;
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  background: linear-gradient(180deg, #14130f 0%, #060708 100%);
+  clip-path: polygon(
+    var(--cut) 0,
+    calc(100% - var(--cut)) 0,
+    100% var(--cut),
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    var(--cut) 100%,
+    0 calc(100% - var(--cut)),
+    0 var(--cut)
+  );
+}
+
+.skin-card-art {
+  position: relative;
+  height: calc(var(--art-h) - 4px);
+  flex-shrink: 0;
+  overflow: hidden;
+  border-bottom: 2px solid #6b5a35;
+}
+
+.skin-card[data-selected="true"] .skin-card-art {
+  border-bottom-color: var(--color-gold-400);
+}
+
+/* Dark line between the frame and the art. */
+.skin-card-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.75);
+  pointer-events: none;
+}
+
+.skin-card-image {
+  position: relative;
+  height: 100%;
+}
+
+/* Only the art dims, so the name stays readable. */
+.skin-card[data-dimmed="true"] .skin-card-image {
+  opacity: 0.4;
+}
+
+.skin-card-notice {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 5px 4px;
+  background: rgba(0, 0, 0, 0.75);
+  color: var(--color-ink);
+  font-size: 11px;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.skin-card-footer {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-height: 54px;
+  padding: 10px 7px 14px;
+  text-align: center;
+}
+
+.skin-card-name {
+  max-width: 100%;
+  color: #d9b45c;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.skin-card[data-selected="true"] .skin-card-name {
+  color: var(--color-gold-100);
+}
+
+.skin-card-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  cursor: pointer;
+  outline: none;
+}
+
+.skin-card-hit:disabled {
+  cursor: default;
+}
+
+.skin-card-art-corner {
+  position: absolute;
+  top: calc(var(--art-h) - 38px);
+  right: 8px;
+  z-index: 20;
+}
+
+.skin-card-gem {
+  position: absolute;
+  bottom: -2px;
+  left: 50%;
+  width: 16px;
+  height: 13px;
+  background: linear-gradient(115deg, #b5fbff 0%, #2fd3e0 45%, #0a8fa3 100%);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 
 /* Thin scrollbar matching the dark theme */

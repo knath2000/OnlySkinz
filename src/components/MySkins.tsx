@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo } from "react";
-import { Layers, Check, Info, X, Search, Star } from "lucide-react";
+import { Layers, Info, X, Search, Star } from "lucide-react";
 import { lookupChromaInfo, ensureChromaInfo } from "../hooks/useSkinData";
 import { useCatalogVersion } from "../lib/catalog";
 import { SkinThumb, ChampAvatar } from "./SkinMedia";
+import { SkinCard, SelectedBadge, CardAction, ChromaSwatch, chromaBackground } from "./SkinCard";
 import { favoriteKey } from "../lib/favorites";
 import type { DownloadedSkin, SkinSelection } from "../types";
 
@@ -216,186 +217,133 @@ export default function MySkins({
                   </div>
                 </div>
 
-                <div className="flex min-w-0 flex-1 flex-wrap gap-2">
+                <div className="flex min-w-0 flex-1 flex-wrap gap-2.5">
                   {groups.map((group) => {
                     const baseSelected = selectedSet.has(group.baseSkinName);
                     const selectedChroma = group.chromas.find((c) =>
                       selectedSet.has(c.dl.skin_name)
                     );
-                    const anySelected = baseSelected || !!selectedChroma;
-                    const baseClickable = !patcherActive && group.base !== null;
-                    const baseFav = group.base
-                      ? favorites.has(favoriteKey(group.base.champion_name, group.base.skin_name))
+                    const base = group.base;
+                    const baseFav = base
+                      ? favorites.has(favoriteKey(base.champion_name, base.skin_name))
                       : false;
 
-                    const hasChromas = group.chromas.length > 0;
                     return (
-                      <div
-                        key={group.baseSkinName}
-                        className={
-                          hasChromas
-                            ? "bg-charcoal-500/70 border-charcoal-300/25 rounded-md border p-1.5"
-                            : ""
-                        }
-                      >
-                        <div className="relative">
-                          <button
-                            onClick={() => {
-                              if (!baseClickable || !group.base) return;
-                              toggleSkin(group.base.champion_name, group.base.skin_name);
-                            }}
-                            disabled={!baseClickable}
-                            className={[
-                              "relative h-24 w-32 overflow-hidden rounded transition-all",
-                              patcherActive
-                                ? "cursor-default opacity-50"
-                                : group.base
-                                  ? "cursor-pointer"
-                                  : "cursor-default",
-                              anySelected
-                                ? "ring-gold-400 ring-offset-charcoal-400 ring-2 ring-offset-1"
-                                : "ring-charcoal-50/20 hover:ring-charcoal-50/40 ring-1",
-                              !group.base && "opacity-70",
-                            ]
-                              .filter(Boolean)
-                              .join(" ")}
-                            title={
-                              group.base
-                                ? group.baseSkinName
-                                : `${group.baseSkinName} (base not downloaded)`
-                            }
-                          >
-                            <SkinThumb championName={champion} skinName={group.baseSkinName} />
-
-                            {baseSelected && (
-                              <div className="bg-gold-400 absolute top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full border border-white/30 shadow-sm">
-                                <Check size={11} strokeWidth={3} className="text-charcoal-600" />
-                              </div>
-                            )}
-                            {!baseSelected && selectedChroma && (
-                              <div
-                                className="absolute top-1 right-1 h-5 w-5 rounded-full border-2 border-white shadow-sm"
-                                style={{
-                                  background: selectedChroma.colors[1]
-                                    ? `linear-gradient(135deg, ${selectedChroma.colors[0]} 0% 50%, ${selectedChroma.colors[1]} 50% 100%)`
-                                    : (selectedChroma.colors[0] ?? "var(--color-gold-400)"),
-                                }}
+                      <div key={group.baseSkinName} className="w-35">
+                        <SkinCard
+                          name={group.baseSkinName}
+                          art={<SkinThumb championName={champion} skinName={group.baseSkinName} />}
+                          selected={baseSelected || !!selectedChroma}
+                          dimmed={patcherActive || !base}
+                          notice={base ? undefined : "Base not downloaded"}
+                          title={
+                            base
+                              ? group.baseSkinName
+                              : `${group.baseSkinName} (base not downloaded)`
+                          }
+                          onClick={
+                            base ? () => toggleSkin(base.champion_name, base.skin_name) : undefined
+                          }
+                          disabled={patcherActive}
+                          topLeft={
+                            !patcherActive &&
+                            base && (
+                              <CardAction
+                                danger
+                                label={
+                                  group.chromas.length > 0
+                                    ? `Delete skin and ${group.chromas.length} chroma${group.chromas.length === 1 ? "" : "s"}`
+                                    : "Delete skin"
+                                }
+                                onClick={() =>
+                                  handleDeleteGroup(champion, [
+                                    base.skin_name,
+                                    ...group.chromas.map((c) => c.dl.skin_name),
+                                  ])
+                                }
+                              >
+                                <X size={11} strokeWidth={2.5} />
+                              </CardAction>
+                            )
+                          }
+                          topRight={
+                            baseSelected ? (
+                              <SelectedBadge />
+                            ) : selectedChroma ? (
+                              <span
+                                className="block h-5 w-5 rounded-full border-2 border-white shadow-sm"
+                                style={{ background: chromaBackground(selectedChroma.colors) }}
                                 title={`Chroma: ${selectedChroma.dl.skin_name}`}
                               />
-                            )}
-
-                            <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/80 via-black/40 to-transparent px-1.5 pt-4 pb-1">
-                              <p className="line-clamp-2 pr-6 text-[10px] leading-tight text-white/90">
-                                {group.baseSkinName}
-                              </p>
-                            </div>
-                          </button>
-
-                          {group.base && (
-                            <button
-                              onClick={() =>
-                                onToggleFavorite(group.base!.champion_name, group.base!.skin_name)
-                              }
-                              className="bg-charcoal-500/80 hover:bg-charcoal-500 absolute right-1 bottom-1 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full shadow transition-colors"
-                              title={baseFav ? "Remove from favorites" : "Add to favorites"}
-                            >
-                              <Star
-                                size={11}
-                                strokeWidth={2}
-                                fill={baseFav ? "currentColor" : "none"}
-                                className={baseFav ? "text-gold-400" : "text-white/80"}
-                              />
-                            </button>
-                          )}
-
-                          {!patcherActive && group.base && (
-                            <button
-                              onClick={() => {
-                                const names: string[] = [];
-                                if (group.base) names.push(group.base.skin_name);
-                                for (const c of group.chromas) names.push(c.dl.skin_name);
-                                handleDeleteGroup(champion, names);
-                              }}
-                              className="bg-charcoal-500 hover:bg-error text-ink-muted absolute top-1 left-1 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full shadow transition-colors hover:text-white"
-                              title={
-                                group.chromas.length > 0
-                                  ? `Delete skin and ${group.chromas.length} chroma${group.chromas.length === 1 ? "" : "s"}`
-                                  : "Delete skin"
-                              }
-                            >
-                              <X size={10} strokeWidth={2.5} />
-                            </button>
-                          )}
-                        </div>
-
-                        {group.chromas.length > 0 && (
-                          <div className="mt-1 flex w-32 flex-wrap items-start gap-x-1.5 gap-y-1">
-                            {group.chromas.map((c) => {
-                              const isSel = selectedSet.has(c.dl.skin_name);
-                              const isFav = favorites.has(
-                                favoriteKey(c.dl.champion_name, c.dl.skin_name)
-                              );
-                              const bg = c.colors[1]
-                                ? `linear-gradient(135deg, ${c.colors[0]} 0% 50%, ${c.colors[1]} 50% 100%)`
-                                : (c.colors[0] ?? undefined);
-                              return (
-                                <div
-                                  key={c.dl.skin_name}
-                                  className="flex flex-col items-center gap-0.5"
-                                >
-                                  <button
-                                    onClick={() => toggleSkin(c.dl.champion_name, c.dl.skin_name)}
-                                    onContextMenu={(e) => {
-                                      e.preventDefault();
-                                      handleDelete(c.dl.champion_name, c.dl.skin_name);
-                                    }}
-                                    disabled={patcherActive}
-                                    title={`${c.dl.skin_name}\n(right-click to delete)`}
-                                    className={[
-                                      "ring-offset-charcoal-400 relative h-4 w-4 shrink-0 rounded-sm transition-all",
-                                      patcherActive
-                                        ? "cursor-default opacity-50"
-                                        : "cursor-pointer",
-                                      isSel
-                                        ? "ring-gold-400 ring-2 ring-offset-1"
-                                        : "ring-charcoal-50/30 hover:ring-charcoal-50/60 ring-1",
-                                    ].join(" ")}
-                                    style={{
-                                      background: bg ?? "var(--color-charcoal-300, #3a3a3a)",
-                                    }}
+                            ) : null
+                          }
+                          artCorner={
+                            base && (
+                              <CardAction
+                                label={baseFav ? "Remove from favorites" : "Add to favorites"}
+                                onClick={() => onToggleFavorite(base.champion_name, base.skin_name)}
+                              >
+                                <Star
+                                  size={12}
+                                  strokeWidth={2}
+                                  fill={baseFav ? "currentColor" : "none"}
+                                  className={baseFav ? "text-gold-400" : ""}
+                                />
+                              </CardAction>
+                            )
+                          }
+                        >
+                          {group.chromas.length > 0 && (
+                            <div className="mt-1 flex flex-wrap justify-center gap-x-1.5 gap-y-1">
+                              {group.chromas.map((c) => {
+                                const isFav = favorites.has(
+                                  favoriteKey(c.dl.champion_name, c.dl.skin_name)
+                                );
+                                return (
+                                  <div
+                                    key={c.dl.skin_name}
+                                    className="flex flex-col items-center gap-0.5"
                                   >
-                                    {isSel && (
-                                      <Check
-                                        size={9}
-                                        strokeWidth={3}
-                                        className="absolute inset-0 m-auto text-white drop-shadow"
-                                      />
-                                    )}
-                                  </button>
-
-                                  <button
-                                    onClick={() =>
-                                      onToggleFavorite(c.dl.champion_name, c.dl.skin_name)
-                                    }
-                                    className="flex h-3 w-4 cursor-pointer items-center justify-center"
-                                    title={isFav ? "Remove from favorites" : "Add to favorites"}
-                                  >
-                                    <Star
-                                      size={10}
-                                      strokeWidth={2}
-                                      fill={isFav ? "currentColor" : "none"}
-                                      className={
-                                        isFav
-                                          ? "text-gold-400"
-                                          : "text-ink-muted hover:text-gold-400"
+                                    <ChromaSwatch
+                                      label={`${c.dl.skin_name}\n(right-click to delete)`}
+                                      colors={c.colors}
+                                      selected={selectedSet.has(c.dl.skin_name)}
+                                      dimmed={patcherActive}
+                                      onClick={
+                                        patcherActive
+                                          ? undefined
+                                          : () => toggleSkin(c.dl.champion_name, c.dl.skin_name)
                                       }
+                                      onContextMenu={(e) => {
+                                        e.preventDefault();
+                                        handleDelete(c.dl.champion_name, c.dl.skin_name);
+                                      }}
                                     />
-                                  </button>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
+                                    <button
+                                      onClick={() =>
+                                        onToggleFavorite(c.dl.champion_name, c.dl.skin_name)
+                                      }
+                                      className="focus-visible:outline-gold-200 relative z-20 flex h-4 w-5 cursor-pointer items-center justify-center focus-visible:outline-2"
+                                      title={isFav ? "Remove from favorites" : "Add to favorites"}
+                                      aria-label={`${isFav ? "Remove from" : "Add to"} favorites: ${c.dl.skin_name}`}
+                                    >
+                                      <Star
+                                        size={11}
+                                        strokeWidth={2}
+                                        fill={isFav ? "currentColor" : "none"}
+                                        className={
+                                          isFav
+                                            ? "text-gold-400"
+                                            : "text-ink-muted hover:text-gold-400"
+                                        }
+                                      />
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </SkinCard>
                       </div>
                     );
                   })}

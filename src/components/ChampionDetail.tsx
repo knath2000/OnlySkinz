@@ -1,8 +1,10 @@
-import { useState, useMemo } from "react";
+import { useMemo } from "react";
 import { ArrowLeft, Download, Check, Loader2 } from "lucide-react";
 import { useSkinData, skinDownloadUrl, isSkinAvailable, getSplashNum } from "../hooks/useSkinData";
-import { splashUrl, championAvatar } from "../hooks/useChampions";
-import type { Champion, Skin, Chroma, SkinGroup } from "../types";
+import { championAvatar } from "../hooks/useChampions";
+import { SkinCard, ChromaSwatch } from "./SkinCard";
+import { SkinArt } from "./SkinMedia";
+import type { Champion, Skin, SkinGroup } from "../types";
 
 interface ChampionDetailProps {
   champion: Champion;
@@ -13,68 +15,6 @@ interface ChampionDetailProps {
   onDownloadAll: (items: { url: string; championName: string; skinName: string }[]) => void;
 }
 
-function SkinSplash({ skin }: { skin: Skin }) {
-  const [failed, setFailed] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const num = getSplashNum(skin);
-
-  if (failed) {
-    return (
-      <div className="bg-charcoal-600 flex h-full w-full items-center justify-center">
-        <span className="text-ink-muted text-[10px] select-none">No preview</span>
-      </div>
-    );
-  }
-
-  return (
-    <>
-      {!loaded && (
-        <div className="from-charcoal-600 via-charcoal-400 to-charcoal-600 animate-shimmer absolute inset-0 bg-linear-to-r bg-size-[200%_100%]" />
-      )}
-      <img
-        src={splashUrl(skin.championId, num)}
-        alt={skin.name}
-        className={[
-          "h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-105",
-          loaded ? "opacity-100" : "opacity-0",
-        ].join(" ")}
-        loading="lazy"
-        draggable={false}
-        onLoad={() => setLoaded(true)}
-        onError={() => setFailed(true)}
-      />
-    </>
-  );
-}
-
-function ChromaSwatch({
-  chroma,
-  available,
-}: {
-  chroma: Chroma;
-  available: boolean;
-}) {
-  const [c1, c2] = chroma.colors;
-  const bg = !c1
-    ? undefined
-    : c2
-      ? `linear-gradient(135deg, ${c1} 0% 50%, ${c2} 50% 100%)`
-      : c1;
-
-  return (
-    <div
-      title={`${chroma.name}${!available ? " (not available)" : ""}`}
-      className={[
-        "h-5 w-5 shrink-0 rounded-sm ring-1 transition-all",
-        available
-          ? "ring-charcoal-50/30"
-          : "ring-charcoal-50/10 opacity-30",
-      ].join(" ")}
-      style={{ background: bg ?? "var(--color-charcoal-400, #2a2a2a)" }}
-    />
-  );
-}
-
 interface SkinState {
   downloaded: boolean;
   isDownloading: boolean;
@@ -82,76 +22,84 @@ interface SkinState {
   url: string | null;
 }
 
-function SkinCard({
+function BrowseCard({
   group,
   downloadKeyState,
   busy,
+  onDownloadSkin,
   onDownloadGroup,
 }: {
   group: SkinGroup;
   downloadKeyState: (skin: Skin) => SkinState;
   busy: boolean;
+  onDownloadSkin: (skin: Skin) => void;
   onDownloadGroup: (group: SkinGroup) => void;
 }) {
   const baseState = downloadKeyState(group.base);
+  const downloadLabel =
+    group.chromas.length > 0
+      ? `Download skin and ${group.chromas.length} chroma${group.chromas.length === 1 ? "" : "s"}`
+      : "Download";
 
   return (
-    <div
-      className={[
-        "group bg-charcoal-500 relative overflow-hidden rounded border transition-colors",
-        baseState.available
-          ? "border-charcoal-50/20 hover:border-gold-400/60"
-          : "border-charcoal-50/10 opacity-50",
-      ].join(" ")}
+    <SkinCard
+      name={group.base.name}
+      art={<SkinArt championId={group.base.championId} num={getSplashNum(group.base)} />}
+      dimmed={!baseState.available}
+      notice={baseState.available ? undefined : "Not available"}
+      topRight={
+        baseState.downloaded ? (
+          <span
+            title="Downloaded"
+            className="bg-success/90 flex h-7 w-7 items-center justify-center rounded-full border border-white/20 shadow-lg"
+          >
+            <Check size={14} strokeWidth={2.5} className="text-white" />
+          </span>
+        ) : baseState.isDownloading ? (
+          <span className="bg-gold-400/90 flex h-7 w-7 items-center justify-center rounded-full shadow-lg">
+            <Loader2 size={14} strokeWidth={2} className="animate-spin text-white" />
+          </span>
+        ) : baseState.available && !busy ? (
+          <button
+            onClick={() => onDownloadGroup(group)}
+            className="bg-charcoal-600/80 hover:bg-gold-400 hover:text-charcoal-600 focus-visible:outline-gold-200 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white opacity-0 shadow-lg transition-colors group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2"
+            title={downloadLabel}
+            aria-label={`${downloadLabel}: ${group.base.name}`}
+          >
+            <Download size={14} strokeWidth={2} />
+          </button>
+        ) : null
+      }
     >
-      <div className="bg-charcoal-600 relative aspect-video overflow-hidden">
-        <SkinSplash skin={group.base} />
-
-        <div className="absolute top-2 right-2 z-10">
-          {baseState.downloaded ? (
-            <span className="bg-success/90 flex h-7 w-7 items-center justify-center rounded-full border border-white/20 shadow-lg">
-              <Check size={14} strokeWidth={2.5} className="text-white" />
-            </span>
-          ) : baseState.isDownloading ? (
-            <span className="bg-gold-400/90 flex h-7 w-7 items-center justify-center rounded-full shadow-lg">
-              <Loader2 size={14} strokeWidth={2} className="animate-spin text-white" />
-            </span>
-          ) : baseState.available && !busy ? (
-            <button
-              onClick={() => onDownloadGroup(group)}
-              className="bg-charcoal-600/80 hover:bg-gold-400 hover:text-charcoal-600 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white opacity-0 shadow-lg transition-colors group-hover:opacity-100"
-              title={
-                group.chromas.length > 0
-                  ? `Download skin and ${group.chromas.length} chroma${group.chromas.length === 1 ? "" : "s"}`
-                  : "Download"
-              }
-            >
-              <Download size={14} strokeWidth={2} />
-            </button>
-          ) : null}
+      {group.chromas.length > 0 && (
+        <div className="mt-1 flex flex-wrap justify-center gap-1.5">
+          {group.chromas.map((chroma) => {
+            const cs = downloadKeyState(chroma);
+            const canDownload = cs.available && !cs.downloaded && !busy;
+            const hint = !cs.available
+              ? "not available"
+              : cs.downloaded
+                ? "downloaded"
+                : cs.isDownloading
+                  ? "downloading"
+                  : busy
+                    ? "wait for the current download"
+                    : "click to download";
+            return (
+              <ChromaSwatch
+                key={chroma.id}
+                label={`${chroma.name} (${hint})`}
+                colors={chroma.colors}
+                checked={cs.downloaded}
+                loading={cs.isDownloading}
+                dimmed={!cs.available}
+                onClick={canDownload ? () => onDownloadSkin(chroma) : undefined}
+              />
+            );
+          })}
         </div>
-
-        {!baseState.available && (
-          <div className="bg-charcoal-600/60 absolute inset-0 flex items-center justify-center">
-            <span className="text-[10px] font-medium tracking-wide text-white/60 uppercase select-none">
-              Not available
-            </span>
-          </div>
-        )}
-      </div>
-
-      <div className="px-3 py-2">
-        <p className="text-ink line-clamp-2 text-xs leading-snug">{group.base.name}</p>
-        {group.chromas.length > 0 && (
-          <div className="mt-1.5 flex flex-wrap items-center gap-1">
-            {group.chromas.map((chroma) => {
-              const cs = downloadKeyState(chroma);
-              return <ChromaSwatch key={chroma.id} chroma={chroma} available={cs.available} />;
-            })}
-          </div>
-        )}
-      </div>
-    </div>
+      )}
+    </SkinCard>
   );
 }
 
@@ -182,10 +130,7 @@ export default function ChampionDetail({
   }, [skins, isDownloaded, downloading]);
 
   const notDownloaded = useMemo(
-    () =>
-      skins.filter(
-        (s) => !isDownloaded(s.championName, s.name) && isSkinAvailable(s)
-      ),
+    () => skins.filter((s) => !isDownloaded(s.championName, s.name) && isSkinAvailable(s)),
     [skins, isDownloaded]
   );
   const allDownloaded = notDownloaded.length === 0 && skins.length > 0;
@@ -207,6 +152,11 @@ export default function ChampionDetail({
       }
     }
     if (items.length > 0) onDownloadAll(items);
+  };
+
+  const handleDownloadSkin = (skin: Skin) => {
+    const url = skinDownloadUrl(skin);
+    if (url) onDownload(url, skin.championName, skin.name);
   };
 
   const handleDownloadGroup = (group: SkinGroup) => {
@@ -282,13 +232,14 @@ export default function ChampionDetail({
             <span className="text-ink-muted text-sm">No skins available</span>
           </div>
         ) : (
-          <div className="grid grid-cols-4 gap-3">
+          <div className="grid grid-cols-6 gap-3">
             {groups.map((group) => (
-              <SkinCard
+              <BrowseCard
                 key={group.base.id}
                 group={group}
                 downloadKeyState={downloadKeyState}
                 busy={busy}
+                onDownloadSkin={handleDownloadSkin}
                 onDownloadGroup={handleDownloadGroup}
               />
             ))}

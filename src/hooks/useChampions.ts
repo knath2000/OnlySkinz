@@ -55,6 +55,11 @@ export function splashUrl(championId: string, skinNum: number): string {
   return `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${championId}_${skinNum}.jpg`;
 }
 
+/** Portrait art (308x560), the crop shown on the game's loading screen. */
+export function loadingArtUrl(championId: string, skinNum: number): string {
+  return `https://ddragon.leagueoflegends.com/cdn/img/champion/loading/${championId}_${skinNum}.jpg`;
+}
+
 export function ensureChampions(force = false): Promise<Champion[]> {
   if (!force && championsCache) return Promise.resolve(championsCache);
 

@@ -1,5 +1,8 @@
 # OnlySkinz Selected Skins Tab and GOD Mode Chroma Fix
 
+> The Selected tab became a card grid on 2026-12-27. See
+> `docs/shop-style-skin-cards.md`.
+
 Session date: 2026-09-21
 
 Two frontend-only features were implemented and a testable macOS `.app` bundle was

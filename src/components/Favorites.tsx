@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo } from "react";
-import { Star, Check, Search } from "lucide-react";
+import { Star, Search } from "lucide-react";
 import { lookupChromaInfo, ensureChromaInfo } from "../hooks/useSkinData";
 import { useCatalogVersion } from "../lib/catalog";
-import { SkinThumb, ChampAvatar } from "./SkinMedia";
+import { SkinThumb } from "./SkinMedia";
+import { SkinCard, SelectedBadge, CardAction, ChromaDot } from "./SkinCard";
 import { parseFavoriteKey } from "../lib/favorites";
 import type { DownloadedSkin, SkinSelection } from "../types";
 
@@ -132,100 +133,32 @@ export default function Favorites({
           </div>
         )}
 
-        <div className="flex flex-col">
+        <div className="grid grid-cols-6 gap-3 p-4">
           {filtered.map(({ key, championName, skinName, dl, chroma }) => {
             const isSelected = (selection[championName] ?? []).includes(skinName);
-            const swatch = chroma
-              ? chroma.colors[1]
-                ? `linear-gradient(135deg, ${chroma.colors[0]} 0% 50%, ${chroma.colors[1]} 50% 100%)`
-                : chroma.colors[0]
-              : undefined;
-
             return (
-              <div
+              <SkinCard
                 key={key}
-                className="cv-row border-border flex items-center gap-3 border-b px-4 py-3"
-              >
-                <div className="flex w-40 shrink-0 items-center gap-2.5">
-                  <ChampAvatar championName={championName} />
-                  <div className="min-w-0">
-                    <p className="text-ink truncate text-xs font-medium">{championName}</p>
-                    <p className="text-ink-muted truncate text-[10px]">
-                      {chroma ? "Chroma" : "Skin"}
-                    </p>
-                  </div>
-                </div>
-
-                <div
-                  className={[
-                    "ring-offset-charcoal-400 relative h-24 w-32 shrink-0 overflow-hidden rounded ring-2 ring-offset-1",
-                    isSelected ? "ring-gold-400" : "ring-charcoal-50/20",
-                    !dl && "opacity-50",
-                  ].join(" ")}
-                >
-                  <SkinThumb championName={championName} skinName={skinName} />
-
-                  {isSelected && (
-                    <div className="bg-gold-400 absolute top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full border border-white/30 shadow-sm">
-                      <Check size={11} strokeWidth={3} className="text-charcoal-600" />
-                    </div>
-                  )}
-
-                  <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/80 via-black/40 to-transparent px-1.5 pt-4 pb-1">
-                    <p className="line-clamp-2 text-[10px] leading-tight text-white/90">
-                      {skinName}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex min-w-0 flex-1 flex-col gap-2">
-                  <div className="flex items-center gap-2">
-                    {chroma && swatch && (
-                      <span
-                        className="ring-charcoal-50/30 inline-block h-4 w-4 shrink-0 rounded-sm ring-1"
-                        style={{ background: swatch }}
-                        title={skinName}
-                      />
-                    )}
-                    <span className="text-ink truncate text-sm">{skinName}</span>
-                  </div>
-
-                  {!dl && (
-                    <span className="text-ink-muted text-[11px]">
-                      Not downloaded — download it again to apply
-                    </span>
-                  )}
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => toggleSelect(championName, skinName)}
-                      disabled={patcherActive || !dl}
-                      className={[
-                        "flex w-fit cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors disabled:pointer-events-none disabled:opacity-30",
-                        isSelected
-                          ? "border-gold-400/40 text-gold-400 hover:border-gold-400"
-                          : "border-border text-ink-secondary hover:text-ink hover:border-ink-muted",
-                      ].join(" ")}
-                    >
-                      <Check size={12} strokeWidth={2} />
-                      {isSelected ? "Selected" : "Select"}
-                    </button>
-
-                    <button
-                      onClick={() => onToggleFavorite(championName, skinName)}
-                      className="border-border text-ink-secondary hover:border-gold-400 hover:text-gold-400 flex w-fit cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors"
-                    >
-                      <Star
-                        size={12}
-                        strokeWidth={2}
-                        fill="currentColor"
-                        className="text-gold-400"
-                      />
-                      Unfavorite
-                    </button>
-                  </div>
-                </div>
-              </div>
+                name={skinName}
+                eyebrow={championName}
+                nameIcon={chroma && <ChromaDot colors={chroma.colors} />}
+                art={<SkinThumb championName={championName} skinName={skinName} />}
+                selected={isSelected}
+                dimmed={patcherActive || !dl}
+                notice={dl ? undefined : "Not downloaded"}
+                title={dl ? skinName : `${skinName}\nDownload it again to apply`}
+                onClick={() => toggleSelect(championName, skinName)}
+                disabled={patcherActive || !dl}
+                topRight={isSelected && <SelectedBadge />}
+                topLeft={
+                  <CardAction
+                    label="Remove from favorites"
+                    onClick={() => onToggleFavorite(championName, skinName)}
+                  >
+                    <Star size={12} strokeWidth={2} fill="currentColor" className="text-gold-400" />
+                  </CardAction>
+                }
+              />
             );
           })}
         </div>

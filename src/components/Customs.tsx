@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Upload, X, Check, FileArchive, Package } from "lucide-react";
+import { Upload, X, FileArchive, Package } from "lucide-react";
+import { SkinCard, SelectedBadge, CardAction } from "./SkinCard";
 import type { CustomMod } from "../types";
 
 interface CustomsProps {
@@ -100,7 +101,7 @@ export default function Customs({
           patcherActive
             ? "cursor-default opacity-40"
             : draggingOver
-              ? "cursor-pointer border-gold-400 bg-gold-400/10"
+              ? "border-gold-400 bg-gold-400/10 cursor-pointer"
               : "hover:border-charcoal-50/30 hover:bg-charcoal-300/30 cursor-pointer",
         ].join(" ")}
       >
@@ -134,56 +135,33 @@ export default function Customs({
         </div>
       ) : (
         <div className="flex-1 overflow-y-auto p-4">
-          <div className="flex flex-wrap gap-4">
+          <div className="grid grid-cols-6 gap-3">
             {customs.map((custom) => (
-              <div key={custom.name} className="relative">
-                <button
-                  onClick={() => !patcherActive && onToggle(custom.name)}
-                  disabled={patcherActive}
-                  className={[
-                    "relative h-24 w-36 overflow-hidden rounded transition-all",
-                    patcherActive ? "cursor-default opacity-50" : "cursor-pointer",
-                    custom.enabled
-                      ? "ring-gold-400 ring-offset-charcoal-400 ring-2 ring-offset-1"
-                      : patcherActive
-                        ? "ring-charcoal-50/20 ring-1"
-                        : "ring-charcoal-50/20 hover:ring-charcoal-50/40 ring-1",
-                  ].join(" ")}
-                  title={custom.name}
-                >
-                  <div className="bg-charcoal-300 absolute inset-0" />
-
-                  <div className="absolute inset-0 flex items-center justify-center pb-4">
+              <SkinCard
+                key={custom.name}
+                name={custom.name}
+                art={
+                  <div className="from-charcoal-200 to-charcoal-500 flex h-full items-center justify-center bg-linear-to-b">
                     <FileArchive
-                      size={34}
+                      size={44}
                       strokeWidth={1}
-                      className={custom.enabled ? "text-gold-400/70" : "text-ink-muted/40"}
+                      className={custom.enabled ? "text-gold-400/80" : "text-ink-muted/60"}
                     />
                   </div>
-
-                  {custom.enabled && (
-                    <div className="bg-gold-400 absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-white/30 shadow-sm">
-                      <Check size={11} strokeWidth={3} className="text-charcoal-600" />
-                    </div>
-                  )}
-
-                  <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/40 via-black/15 to-transparent px-2 pt-5 pb-1.5">
-                    <p className="line-clamp-2 text-[11px] leading-tight text-white/90">
-                      {custom.name}
-                    </p>
-                  </div>
-                </button>
-
-                {!patcherActive && (
-                  <button
-                    onClick={() => onRemove(custom.name)}
-                    className="bg-charcoal-500 hover:bg-error text-ink-muted absolute top-1.5 left-1.5 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full shadow transition-colors hover:text-white"
-                    title="Remove"
-                  >
-                    <X size={10} strokeWidth={2.5} />
-                  </button>
-                )}
-              </div>
+                }
+                selected={custom.enabled}
+                dimmed={patcherActive}
+                onClick={() => onToggle(custom.name)}
+                disabled={patcherActive}
+                topRight={custom.enabled && <SelectedBadge />}
+                topLeft={
+                  !patcherActive && (
+                    <CardAction danger label="Remove" onClick={() => onRemove(custom.name)}>
+                      <X size={11} strokeWidth={2.5} />
+                    </CardAction>
+                  )
+                }
+              />
             ))}
           </div>
         </div>

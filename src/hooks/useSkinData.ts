@@ -471,19 +471,28 @@ export function useSkinData(champion: Champion | null) {
   const [groups, setGroups] = useState<SkinGroup[]>([]);
   const [loading, setLoading] = useState(!skinIdsCache || !repoZipsCache);
   const [error, setError] = useState<string | null>(null);
+  // Bumped when the background CommunityDragon data lands, so chromas that were
+  // listed as separate skins get grouped under their base skin.
+  const [infoRevision, setInfoRevision] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([ensureChromaInfo(), ensureSkinCatalog()]).then(() => {
+      if (!cancelled) setInfoRevision((n) => n + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [version]);
 
   useEffect(() => {
     if (skinIdsCache && repoZipsCache) {
       setSkinIds(skinIdsCache);
       setLoading(false);
-      void ensureChromaInfo();
-      void ensureSkinCatalog();
       return;
     }
 
     setLoading(true);
-    void ensureChromaInfo();
-    void ensureSkinCatalog();
     Promise.all([ensureSkinIds(), ensureRepoZips()])
       .then(([ids]) => {
         setSkinIds(ids);
@@ -500,7 +509,7 @@ export function useSkinData(champion: Champion | null) {
     }
     setSkins(getSkinsForChampion(champion, skinIds));
     setGroups(getSkinsGroupedForChampion(champion, skinIds));
-  }, [champion, skinIds]);
+  }, [champion, skinIds, infoRevision]);
 
   const getSkins = useCallback(
     (champ: Champion): Skin[] => {

@@ -1,5 +1,8 @@
 # OnlySkinz Multi-Skin Selection and Favorites
 
+> The card layout described here was replaced on 2026-12-27. The selection and
+> favorites logic is unchanged. See `docs/shop-style-skin-cards.md`.
+
 Session date: 2026-09-27
 
 Two frontend-only features were implemented and a testable macOS `.app` bundle was

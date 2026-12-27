@@ -1,5 +1,8 @@
 # OnlySkinz Performance Optimizations and Build Notes
 
+> Since 2026-12-27 the `.cv-row` size estimate is 320px, because the skin cards are
+> taller. See `docs/shop-style-skin-cards.md`.
+
 Session date: 2026-09-18
 
 Six data-volume hotspots were removed with **zero behavior change**. The UI, the

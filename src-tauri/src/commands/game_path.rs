@@ -1,4 +1,6 @@
+use crate::game_build;
 use crate::state::{AppState, AppStatus};
+use crate::workspace::Workspace;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -74,7 +76,7 @@ pub fn detect_game_path(
     if let Some(path) = resolved {
         // Drop any overlay left over from a previous session that no longer
         // matches this install, so it cannot be served to the game.
-        crate::commands::patcher::sweep_stale_overlay_for(&app, &path);
+        game_build::sweep_stale_overlay(&Workspace::open(&app), &path);
 
         let mut app_state = state.lock().map_err(|e| e.to_string())?;
         app_state.game_path = Some(path.clone());
@@ -106,7 +108,7 @@ pub fn set_game_path(
 
     // The user may have just switched installs; an overlay built for the old one
     // must not survive.
-    crate::commands::patcher::sweep_stale_overlay_for(&app, &validated);
+    game_build::sweep_stale_overlay(&Workspace::open(&app), &validated);
 
     let mut app_state = state.lock().map_err(|e| e.to_string())?;
     app_state.game_path = Some(validated);

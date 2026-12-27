@@ -1,5 +1,11 @@
 mod commands;
+mod console_user;
+mod game_build;
+mod mod_tools;
+mod overlay;
+mod patcher;
 mod state;
+mod workspace;
 
 use state::AppState;
 use std::sync::{Arc, Mutex};
@@ -220,13 +226,13 @@ pub fn run() {
             None,
         ))
         .manage(Arc::new(Mutex::new(AppState::default())))
+        .manage(patcher::Patcher::default())
         .invoke_handler(tauri::generate_handler![
             commands::game_path::detect_game_path,
             commands::game_path::validate_game_path,
             commands::game_path::set_game_path,
             commands::game_path::get_game_path,
             commands::lcu::get_champ_select_champion,
-            commands::patcher::apply_skin,
             commands::patcher::apply_skins,
             commands::patcher::test_injector,
             commands::patcher::stop_patcher,

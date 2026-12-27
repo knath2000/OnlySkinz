@@ -83,6 +83,12 @@ cp mod-tools/build/mod-tools src-tauri/binaries/mod-tools-aarch64-apple-darwin
 chmod +x src-tauri/binaries/mod-tools-aarch64-apple-darwin
 
 npm ci
+
+# Optional: the same checks CI runs
+ctest --test-dir mod-tools/build --output-on-failure
+cargo test --manifest-path src-tauri/Cargo.toml --lib
+npm run typecheck && npm test
+
 npm run tauri -- build --bundles app
 ```
 
@@ -151,9 +157,9 @@ The app runs as root, so `app_data_dir()` resolved to
 root:wheel`). The `fopen` hook redirected WAD reads there, the game (running as
 the console user) got `EACCES`, and the hook fell back to the stock WAD.
 
-**Fix:** `work_dir()` in `src-tauri/src/commands/patcher.rs` now resolves the
+**Fix:** `Workspace::open` in `src-tauri/src/workspace.rs` now resolves the
 console user's Application Support directory (via `/dev/console` → `getpwuid`)
-so the game can read the overlay. The chosen path is logged as `work=…`.
+so the game can read the overlay.
 
 ### 2. `subchunk_index` was corrupted when rewriting WADs
 
@@ -207,7 +213,10 @@ overlay, which is what created the multi-GB `Map11`/`Map12` leak, and the
 **Fix** (`mod-tools/lib/wad/index.cpp`, `Index::add_overlay_mod`): entries that
 also exist in another game WAD are no longer written into the champion overlay.
 The base value is left in place, so every mount agrees. Entries unique to the
-champion (or brand new, e.g. the mod's added file) are still applied.
+champion (or brand new, e.g. the mod's added file) are still applied. Nothing
+leaks into the maps any more, so the `/Maps/` filter is gone. It also deleted map
+WADs that an earlier mod had shipped on purpose (`Common.wad.client` in a Viego
+skin). `mod-tools/tests/overlay_test.cpp` covers both cases.
 
 Offline check after the fix:
 
@@ -247,7 +256,7 @@ out near-silent.
 
 **Fix:**
 
-- `src-tauri/src/commands/patcher.rs` parses each installed mod's
+- `src-tauri/src/overlay.rs` parses each installed mod's
   `META/rose_sounds.json` and writes `<work>/rose_sounds.tsv`
   (`wad<TAB>from<TAB>to` per line), then passes `--rose:<tsv>` to `mkoverlay`.
 - `mod-tools/main.cpp` `apply_rose_sounds` aliases the overlay entry at the `to`
@@ -269,7 +278,7 @@ SFX alias: OK
 VO alias VO_audio.bnk: OK   VO_events.bnk: OK   VO_audio.wpk: OK
 ```
 
-It is fully per-mod and generic: `patcher.rs` collects copies from **every**
+It is fully per-mod and generic: `overlay.rs` collects copies from **every**
 installed mod, and `mkoverlay` applies them for whichever champion/locale WADs
 they touch, so it is not Briar-specific.
 

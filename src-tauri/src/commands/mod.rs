@@ -1,3 +1,4 @@
+pub mod autostart;
 pub mod customs;
 pub mod game_path;
 pub mod lcu;

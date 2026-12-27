@@ -2,7 +2,7 @@ use crate::state::DownloadedSkin;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Debug, Deserialize)]
@@ -16,9 +16,18 @@ pub struct DownloadItem {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct DownloadProgress {
-    current: u32,
-    total: u32,
+    /// Skins handled so far, whether or not they downloaded.
+    current: usize,
+    total: usize,
     skin_name: String,
+}
+
+#[derive(Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchDownload {
+    downloaded: usize,
+    /// Names of the skins that did not download.
+    failed: Vec<String>,
 }
 
 /// Skin names like "K/DA Kai'Sa" contain '/', which is a path separator.
@@ -50,6 +59,56 @@ fn flatten<T>(res: Result<Result<T, String>, impl std::fmt::Display>) -> Result<
     }
 }
 
+/// Download one skin into `base` and return the path of its zip.
+///
+/// The zip appears under its final name only once it is complete, so an
+/// interrupted download is never listed as a downloaded skin.
+fn fetch_skin(base: &Path, item: &DownloadItem) -> Result<PathBuf, String> {
+    let response = ureq::get(&item.url)
+        .call()
+        .map_err(|e| format!("Download failed: {e}"))?;
+    let mut bytes = Vec::new();
+    response
+        .into_reader()
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("Read failed: {e}"))?;
+    if bytes.is_empty() {
+        return Err("Downloaded file is empty".to_string());
+    }
+
+    let name = encode_path(&item.skin_name);
+    let dir = base.join(encode_path(&item.champion_name)).join(&name);
+    let zip = dir.join(format!("{name}.zip"));
+    let partial = dir.join(format!("{name}.zip.part"));
+    fs::create_dir_all(&dir)
+        .and_then(|_| fs::write(&partial, &bytes))
+        .and_then(|_| fs::rename(&partial, &zip))
+        .map_err(|e| {
+            let _ = fs::remove_file(&partial);
+            format!("Write failed: {e}")
+        })?;
+    Ok(zip)
+}
+
+fn fetch_skins(base: &Path, items: &[DownloadItem], on_progress: impl Fn(DownloadProgress)) -> BatchDownload {
+    let mut result = BatchDownload::default();
+    for (i, item) in items.iter().enumerate() {
+        match fetch_skin(base, item) {
+            Ok(_) => result.downloaded += 1,
+            Err(e) => {
+                eprintln!("[onlyskinz] {}: {}", item.skin_name, e);
+                result.failed.push(item.skin_name.clone());
+            }
+        }
+        on_progress(DownloadProgress {
+            current: i + 1,
+            total: items.len(),
+            skin_name: item.skin_name.clone(),
+        });
+    }
+    result
+}
+
 /// Download a single skin zip. Runs blocking I/O on a background thread.
 #[tauri::command]
 pub async fn download_skin(
@@ -59,31 +118,10 @@ pub async fn download_skin(
     skin_name: String,
 ) -> Result<String, String> {
     let base = skins_dir(&app);
+    let item = DownloadItem { url, champion_name, skin_name };
     flatten(
         tauri::async_runtime::spawn_blocking(move || {
-            let skin_dir = base
-                .join(encode_path(&champion_name))
-                .join(encode_path(&skin_name));
-            fs::create_dir_all(&skin_dir).map_err(|e| e.to_string())?;
-
-            let zip_path = skin_dir.join(format!("{}.zip", encode_path(&skin_name)));
-
-            let resp = ureq::get(&url)
-                .call()
-                .map_err(|e| format!("Download failed: {e}"))?;
-
-            let mut bytes = Vec::new();
-            resp.into_reader()
-                .read_to_end(&mut bytes)
-                .map_err(|e| format!("Read failed: {e}"))?;
-
-            if bytes.is_empty() {
-                return Err("Downloaded file is empty".to_string());
-            }
-
-            fs::write(&zip_path, &bytes).map_err(|e| format!("Write failed: {e}"))?;
-
-            Ok(zip_path.to_string_lossy().into_owned())
+            fetch_skin(&base, &item).map(|zip| zip.to_string_lossy().into_owned())
         })
         .await,
     )
@@ -95,51 +133,13 @@ pub async fn download_skin(
 pub async fn download_multiple_skins(
     app: AppHandle,
     items: Vec<DownloadItem>,
-) -> Result<u32, String> {
+) -> Result<BatchDownload, String> {
     let base = skins_dir(&app);
     flatten(
         tauri::async_runtime::spawn_blocking(move || {
-            let total = items.len() as u32;
-            let mut success_count = 0u32;
-
-            for item in &items {
-                let skin_dir = base
-                    .join(encode_path(&item.champion_name))
-                    .join(encode_path(&item.skin_name));
-                if fs::create_dir_all(&skin_dir).is_err() {
-                    continue;
-                }
-
-                let zip_path = skin_dir.join(format!("{}.zip", encode_path(&item.skin_name)));
-
-                let ok = (|| -> bool {
-                    let resp = match ureq::get(&item.url).call() {
-                        Ok(r) => r,
-                        Err(_) => return false,
-                    };
-                    let mut bytes = Vec::new();
-                    if resp.into_reader().read_to_end(&mut bytes).is_err() || bytes.is_empty() {
-                        return false;
-                    }
-                    fs::write(&zip_path, &bytes).is_ok()
-                })();
-
-                if ok {
-                    success_count += 1;
-                }
-
-                app.emit(
-                    "download-progress",
-                    DownloadProgress {
-                        current: success_count,
-                        total,
-                        skin_name: item.skin_name.clone(),
-                    },
-                )
-                .ok();
-            }
-
-            Ok(success_count)
+            Ok(fetch_skins(&base, &items, |progress| {
+                app.emit("download-progress", progress).ok();
+            }))
         })
         .await,
     )
@@ -259,3 +259,76 @@ pub async fn clear_all_skins(app: AppHandle) -> Result<(), String> {
 }
 
 use super::dir_size;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+
+    /// Serves one canned response per path, for as long as the test runs.
+    fn serve() -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+                let request = lines.next().unwrap().unwrap();
+                while lines.next().is_some_and(|line| line.is_ok_and(|line| !line.is_empty())) {}
+                let response = match request.split(' ').nth(1).unwrap() {
+                    "/good" => "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nzip!",
+                    // Promises more than it sends, like a dropped connection.
+                    "/cut-off" => "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\nzip!",
+                    _ => "HTTP/1.1 503 Busy\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                };
+                stream.write_all(response.as_bytes()).unwrap();
+            }
+        });
+        address
+    }
+
+    fn item(server: &str, path: &str, skin_name: &str) -> DownloadItem {
+        DownloadItem {
+            url: format!("{server}/{path}"),
+            champion_name: "Kai'Sa".into(),
+            skin_name: skin_name.into(),
+        }
+    }
+
+    fn temp_base(name: &str) -> PathBuf {
+        let base = std::env::temp_dir().join(format!("onlyskinz-skins-{name}"));
+        let _ = fs::remove_dir_all(&base);
+        base
+    }
+
+    #[test]
+    fn batch_reports_which_skins_failed_and_keeps_going() {
+        let server = serve();
+        let base = temp_base("batch");
+        let items = [
+            item(&server, "missing", "Broken"),
+            item(&server, "cut-off", "Cut Off"),
+            item(&server, "good", "K/DA"),
+        ];
+        let progress = RefCell::new(Vec::new());
+        let result = fetch_skins(&base, &items, |p| progress.borrow_mut().push((p.current, p.total)));
+
+        assert_eq!(
+            result,
+            BatchDownload { downloaded: 1, failed: vec!["Broken".into(), "Cut Off".into()] }
+        );
+        assert_eq!(*progress.borrow(), [(1, 3), (2, 3), (3, 3)]);
+        assert_eq!(fs::read(base.join("Kai'Sa/K%2FDA/K%2FDA.zip")).unwrap(), b"zip!");
+    }
+
+    #[test]
+    fn a_failed_download_leaves_the_existing_zip_alone() {
+        let server = serve();
+        let base = temp_base("existing");
+        let zip = fetch_skin(&base, &item(&server, "good", "Skin")).unwrap();
+        assert!(fetch_skin(&base, &item(&server, "cut-off", "Skin")).is_err());
+        assert_eq!(fs::read(&zip).unwrap(), b"zip!");
+        assert_eq!(fs::read_dir(zip.parent().unwrap()).unwrap().count(), 1);
+    }
+}

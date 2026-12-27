@@ -1,0 +1,54 @@
+name: Checks
+
+on:
+  pull_request:
+  # Release runs these first, so nothing is published if one fails.
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  license-worker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/license
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run typecheck
+
+  native:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Build mod-tools
+        run: |
+          cmake -S mod-tools -B mod-tools/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          cmake --build mod-tools/build -j$(sysctl -n hw.ncpu)
+          # The app does not compile without its sidecar in place.
+          mkdir -p src-tauri/binaries
+          cp mod-tools/build/mod-tools src-tauri/binaries/mod-tools-aarch64-apple-darwin
+      - name: Test mod-tools
+        run: ctest --test-dir mod-tools/build --output-on-failure
+      - name: Test app
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib --locked

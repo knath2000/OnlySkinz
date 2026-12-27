@@ -7,6 +7,7 @@ import {
   deleteDownloadedSkin as deleteCmd,
   clearAllSkins as clearAllCmd,
 } from "../lib/commands";
+import { describeFailures } from "../lib/downloads";
 import type { DownloadedSkin } from "../types";
 
 interface QueueItem {
@@ -89,7 +90,7 @@ export function useDownloads() {
       });
 
       try {
-        await downloadMultipleSkins(items);
+        setError(describeFailures(await downloadMultipleSkins(items)));
       } catch (err) {
         setError(String(err));
       }

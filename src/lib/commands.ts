@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { PatcherStatus, DownloadedSkin, GameUpdateStatus } from "../types";
+import type { BatchDownload } from "./downloads";
 
 export async function detectGamePath(): Promise<string | null> {
   return invoke<string | null>("detect_game_path");
@@ -21,16 +22,12 @@ export async function getChampSelectChampion(): Promise<number | null> {
   return invoke<number | null>("get_champ_select_champion");
 }
 
-export async function applySkin(zipPath: string): Promise<string> {
-  return invoke<string>("apply_skin", { zipPath });
+export async function applySkins(zipPaths: string[]): Promise<void> {
+  return invoke("apply_skins", { zipPaths });
 }
 
-export async function applySkins(zipPaths: string[]): Promise<string> {
-  return invoke<string>("apply_skins", { zipPaths });
-}
-
-export async function testInjector(mode: string): Promise<string> {
-  return invoke<string>("test_injector", { mode });
+export async function testInjector(mode: string): Promise<void> {
+  return invoke("test_injector", { mode });
 }
 
 export async function stopPatcher(): Promise<void> {
@@ -39,6 +36,14 @@ export async function stopPatcher(): Promise<void> {
 
 export async function getPatcherStatus(): Promise<PatcherStatus> {
   return invoke<PatcherStatus>("get_patcher_status");
+}
+
+export async function isAutostartEnabled(): Promise<boolean> {
+  return invoke<boolean>("is_autostart_enabled");
+}
+
+export async function setAutostart(enabled: boolean): Promise<void> {
+  return invoke("set_autostart", { enabled });
 }
 
 export async function getGameUpdateStatus(): Promise<GameUpdateStatus> {
@@ -55,8 +60,8 @@ export async function downloadSkin(
 
 export async function downloadMultipleSkins(
   items: { url: string; championName: string; skinName: string }[]
-): Promise<number> {
-  return invoke<number>("download_multiple_skins", { items });
+): Promise<BatchDownload> {
+  return invoke<BatchDownload>("download_multiple_skins", { items });
 }
 
 export async function listDownloadedSkins(): Promise<DownloadedSkin[]> {

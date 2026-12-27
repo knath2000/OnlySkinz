@@ -11,9 +11,6 @@
     "shell:allow-kill",
     "shell:allow-open",
     "dialog:allow-open",
-    "autostart:allow-enable",
-    "autostart:allow-disable",
-    "autostart:allow-is-enabled",
     "core:window:allow-show"
   ]
 }

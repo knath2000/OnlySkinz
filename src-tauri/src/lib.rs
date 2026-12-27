@@ -221,13 +221,11 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_autostart::init(
-            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            None,
-        ))
         .manage(Arc::new(Mutex::new(AppState::default())))
         .manage(patcher::Patcher::default())
         .invoke_handler(tauri::generate_handler![
+            commands::autostart::is_autostart_enabled,
+            commands::autostart::set_autostart,
             commands::game_path::detect_game_path,
             commands::game_path::validate_game_path,
             commands::game_path::set_game_path,

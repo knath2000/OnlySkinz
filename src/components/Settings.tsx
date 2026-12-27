@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback } from "react";
-import { enable, disable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Power, FolderOpen, Trash2, Loader2, HardDrive, Sparkles, RefreshCw } from "lucide-react";
 import {
@@ -9,6 +8,8 @@ import {
   clearAllSkins,
   clearWorkDir,
   clearAllCustoms,
+  isAutostartEnabled,
+  setAutostart,
 } from "../lib/commands";
 import { getCatalogAgeMs } from "../hooks/useSkinData";
 import Toast from "./Toast";
@@ -57,7 +58,7 @@ export default function Settings({
   const [autoStart, setAutoStart] = useState(false);
   const [autoStartLoading, setAutoStartLoading] = useState(true);
   const [pathLoading, setPathLoading] = useState(false);
-  const [pathError, setPathError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   // Cache state
   const [skinsSize, setSkinsSize] = useState(0);
@@ -71,7 +72,7 @@ export default function Settings({
   const [catalogAge, setCatalogAge] = useState<number | null>(() => getCatalogAgeMs());
 
   useEffect(() => {
-    isEnabled()
+    isAutostartEnabled()
       .then(setAutoStart)
       .catch(() => {})
       .finally(() => setAutoStartLoading(false));
@@ -101,22 +102,17 @@ export default function Settings({
   const handleAutoStartToggle = async () => {
     setAutoStartLoading(true);
     try {
-      if (autoStart) {
-        await disable();
-        setAutoStart(false);
-      } else {
-        await enable();
-        setAutoStart(true);
-      }
-    } catch {
-      // state stays unchanged
+      await setAutostart(!autoStart);
+      setAutoStart(!autoStart);
+    } catch (err) {
+      setError(String(err));
     } finally {
       setAutoStartLoading(false);
     }
   };
 
   const handleChangePath = async () => {
-    setPathError(null);
+    setError(null);
     setPathLoading(true);
     try {
       const selected = await open({
@@ -126,11 +122,11 @@ export default function Settings({
       if (selected) {
         const valid = await onPathChange(selected as string);
         if (!valid) {
-          setPathError("Invalid game path: LeagueofLegends.app not found");
+          setError("Invalid game path: LeagueofLegends.app not found");
         }
       }
     } catch {
-      setPathError("Failed to open file dialog.");
+      setError("Failed to open file dialog.");
     } finally {
       setPathLoading(false);
     }
@@ -154,8 +150,8 @@ export default function Settings({
     setClearingWork(true);
     try {
       await clearWorkDir();
-    } catch {
-      // ignore
+    } catch (err) {
+      setError(String(err));
     }
     setClearingWork(false);
     await refreshCache();
@@ -408,7 +404,7 @@ export default function Settings({
         </div>
       </div>
 
-      {pathError && <Toast message={pathError} onClose={() => setPathError(null)} />}
+      {error && <Toast message={error} onClose={() => setError(null)} />}
     </div>
   );
 }

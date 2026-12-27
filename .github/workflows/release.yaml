@@ -8,7 +8,11 @@ permissions:
   contents: write
 
 jobs:
+  checks:
+    uses: ./.github/workflows/checks.yaml
+
   build:
+    needs: checks
     strategy:
       matrix:
         include:

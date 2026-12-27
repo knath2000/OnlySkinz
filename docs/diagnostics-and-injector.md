@@ -22,15 +22,18 @@ The first diagnostic run showed:
 
 ### Persistent patcher diagnostics
 
-`src-tauri/src/commands/patcher.rs` writes patcher traces to:
+`src-tauri/src/workspace.rs` writes patcher traces to:
 
 ```text
 ~/Library/Application Support/com.onlyleague.onlyskinz/patcher-diagnostic.log
 ```
 
-The trace includes archive paths, import and overlay command output, patcher PID, status messages, stderr, exit status, and overlay preflight results.
+The trace includes archive paths, import and overlay command output, patcher PID, status messages, stderr, and exit status.
 
 ### Overlay map filtering
+
+> **Superseded on 2026-12-27.** This filter and the preflight guard were removed. See
+> [`overlay-map-wad-preflight.md`](./overlay-map-wad-preflight.md).
 
 `mod-tools/main.cpp` now removes map WADs created only through overlap propagation. Map WADs remain allowed when explicitly supplied by a map mod.
 

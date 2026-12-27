@@ -12,7 +12,7 @@ per champion). The hard constraint is in the backend, not the UI: the overlay
 builder merges every selected mod into a single WAD set, and two mods that patch
 the same champion WAD entry with different checksums throw a conflict
 (`mod-tools/lib/wad/mounted.cpp`, surfaced as "You can't apply two skins to the
-same champion at once" in `src-tauri/src/commands/patcher.rs`).
+same champion at once" in `src-tauri/src/overlay.rs`).
 
 So allowing multiple *selections* per champion requires Apply to reduce each
 champion to a single skin at apply time. That was the core design decision.

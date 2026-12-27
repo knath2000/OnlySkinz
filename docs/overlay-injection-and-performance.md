@@ -16,7 +16,7 @@ instead of its own.
 
 ### Phase A — build the overlay (pre-game, heavy, one-shot)
 
-`src-tauri/src/commands/patcher.rs` `do_apply_skins_bg`:
+`src-tauri/src/overlay.rs` `build`:
 
 1. `mod-tools import <zip> installed/mod_N --game:<path>` for each selected mod.
 2. `mod-tools mkoverlay installed overlay --game:<path> --mods:mod_0/mod_1/...`.
@@ -104,7 +104,7 @@ App-side, `usePatcher` polls `get_patcher_status` every 500 ms and only stops on
 4. **Background QoS.** Set the `mod-tools` child and Tauri process to background
    priority so the OS prefers the foreground game during load.
 5. **Trim logging.** The diagnostic log appends every mod-tools line unbounded
-   (`patcher.rs` `diagnostic_log`).
+   (`workspace.rs` `Workspace::log`).
 
 The overlay must remain a full-WAD replacement because the game opens a WAD and
 parses its TOC; a sparse/virtual overlay would require higher-level loader
@@ -115,7 +115,7 @@ to the mod assets merged, by construction.
 
 | Concern | File |
 |---------|------|
-| Apply orchestration, status, patcher lifecycle | `src-tauri/src/commands/patcher.rs` |
+| Apply orchestration, status, patcher lifecycle | `src-tauri/src/patcher.rs`, `src-tauri/src/overlay.rs` |
 | Overlay build/merge/write | `mod-tools/main.cpp`, `mod-tools/lib/wad/index.cpp`, `archive.cpp` |
 | Injection (arm64 / x86-64) | `mod-tools/lib/patcher/patcher_macos_arm64.cpp`, `patcher_macos_amd64.cpp` |
 | Process/memory primitives | `mod-tools/lib/patcher/utility/process_macos.cpp` |

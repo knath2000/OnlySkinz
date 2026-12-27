@@ -19,7 +19,7 @@ Two distinct situations are covered, because they need different fixes:
 
 ### Baseline
 
-At the end of every successful Apply, `do_apply_skins_bg` records the build the
+At the end of every successful Apply, `overlay::build` records the build the
 overlay was made for into `<app_data>/last_applied_build`:
 
 ```json
@@ -67,15 +67,15 @@ League patch can move it, in which case `ctx.scan` throws
 
 That throw is caught per-iteration, so the patcher would otherwise stay alive and
 retry forever, spamming the UI. Instead, the stderr reader thread in
-`do_apply_skins_bg`:
+`Run::inject` in `src-tauri/src/patcher.rs`:
 
-1. detects `Failed to find wad_verify`,
-2. sets `PatcherStatus::Error(INJECTOR_INCOMPATIBLE_MSG)`, and
-3. writes `\n` to the patcher's stdin to make it exit cleanly (retrying is
-   pointless).
+1. detects `Failed to find wad_verify` and records `INJECTOR_INCOMPATIBLE_MSG` as
+   the run's `problem`,
+2. which makes `wait_for_exit` write `\n` to the injector's stdin so it exits
+   cleanly (retrying is pointless), and
+3. ends the run with `PatcherStatus::Error` and that message.
 
-A `injector_incompatible` flag makes the stdout reader ignore later retry status
-lines and stops the exit handler from overwriting the message with the generic
+Once `problem` is set, later status lines are ignored and it wins over the generic
 "Patcher exited unexpectedly".
 
 The frontend recognises the message and shows the **Download update** banner
@@ -87,9 +87,9 @@ The frontend recognises the message and shows the **Download update** banner
 
 ## Files
 
-- `src-tauri/src/commands/patcher.rs` — `GameUpdateStatus`, baseline read/write,
-  `get_game_update_status`, injector-incompatibility detection, baseline write on
-  Apply.
+- `src-tauri/src/game_build.rs` — `GameUpdateStatus`, baseline read/write.
+- `src-tauri/src/commands/patcher.rs` — `get_game_update_status`.
+- `src-tauri/src/patcher.rs` — injector-incompatibility detection.
 - `src-tauri/src/lib.rs` — registers `get_game_update_status`.
 - `src/types/index.ts`, `src/lib/commands.ts` — `GameUpdateStatus` + wrapper.
 - `src/hooks/useGameUpdate.ts`, `src/components/GameUpdateBanner.tsx`,

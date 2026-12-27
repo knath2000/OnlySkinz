@@ -1,5 +1,11 @@
 # Overlay Map-WAD Preflight Guard
 
+> **Superseded on 2026-12-27.** The preflight guard and the `/Maps/` filter are both
+> gone. `Index::add_overlay_mod` skips entries that another game WAD also has, so map
+> WADs can no longer leak in, and the filter was deleting ones that an earlier mod had
+> shipped on purpose. Both cases are covered by `mod-tools/tests/overlay_test.cpp`.
+> The rest of this note is kept as history.
+
 ## Symptom
 
 Applying a skin fails before the patcher starts:

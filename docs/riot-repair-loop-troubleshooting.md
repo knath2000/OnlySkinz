@@ -281,7 +281,7 @@ game, in priority order:
    `version:<v>`.
 
 The same logic is mirrored in Rust (`game_build_id` in
-`src-tauri/src/commands/patcher.rs`) so both sides agree.
+`src-tauri/src/game_build.rs`) so both sides agree.
 
 ### 8.2 Stamp at build, gate at inject
 
@@ -314,9 +314,9 @@ exit-status handler from overwriting it.
 
 ### 8.3 Never leave a stale overlay reachable
 
-`sweep_stale_overlay_for` (Rust) deletes `overlay/` and `installed/` when the app
+`sweep_stale_overlay` (Rust) deletes `overlay/` and `installed/` when the app
 learns the game path — called from `detect_game_path` and `set_game_path` — so an
-overlay built for a previous install/build cannot be served. `do_apply_skins_bg`
+overlay built for a previous install/build cannot be served. `overlay::build`
 additionally wipes both dirs unconditionally at the start of every Apply, so
 re-applying always rebuilds against the current build.
 

@@ -151,6 +151,14 @@ auto Index::rebase_from_game(Index const& game) const -> Index {
     return copy;
 }
 
+auto Index::overlay_from_mods(Index const& game, std::vector<Index> const& mods) -> Index {
+    auto overlay = Index{};
+    for (auto const& mod : mods) {
+        overlay.add_overlay_mod(game, mod);
+    }
+    return overlay;
+}
+
 auto Index::add_overlay_mod(Index const& game, Index const& mod) -> void {
     lol_trace_func(lol_trace_var("{}", mod.name));
     for (auto const& mod_mounted : mod.mounts) {
@@ -163,14 +171,10 @@ auto Index::add_overlay_mod(Index const& game, Index const& mod) -> void {
             combined_mounted = mounts.emplace_hint(combined_mounted, base_mounted->name(), *base_mounted);
         }
 
-        // A WAD entry that also exists in another game WAD must keep the same
-        // data in every mounted WAD: the game refuses to mount two WADs that
-        // share an entry name with different checksums ("WadFile mount failed /
-        // Inconsistent"). The historical workaround propagated a full copy of
-        // the other WAD into the overlay, which is what created the multi-GB
-        // Map11/Map12 leak for a champion-only mod, and that copy is then
-        // removed by the map filter. Instead, leave the base entry untouched
-        // here and let the game read the other WAD's version.
+        // The game refuses to mount two WADs that share an entry name with
+        // different checksums ("WadFile mount failed / Inconsistent"). Changing
+        // a shared entry would mean rewriting every WAD that has it, including
+        // the multi-GB map WADs, so shared entries keep the game's data.
         auto filtered_archive = mod_mounted_archive;
         for (auto it = filtered_archive.entries.begin(); it != filtered_archive.entries.end();) {
             auto available_elsewhere = false;
@@ -192,16 +196,6 @@ auto Index::add_overlay_mod(Index const& game, Index const& mod) -> void {
         }
 
         combined_mounted->second.archive.merge_in(filtered_archive);
-        for (auto const& [extra_mount_name, extra_mounted] : game.mounts) {
-            if (&extra_mounted == base_mounted) continue;
-            auto overlap_archive = extra_mounted.archive.overlaping(filtered_archive);
-            if (overlap_archive.entries.empty()) continue;
-            auto combined = mounts.find(extra_mount_name);
-            if (combined == mounts.end()) {
-                combined = mounts.emplace_hint(combined, extra_mount_name, extra_mounted);
-            }
-            combined->second.archive.merge_in(overlap_archive);
-        }
     }
 }
 

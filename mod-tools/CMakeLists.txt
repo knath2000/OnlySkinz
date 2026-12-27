@@ -70,3 +70,8 @@ target_include_directories(mod-tools-lib PUBLIC lib/)
 
 add_executable(mod-tools main.cpp)
 target_link_libraries(mod-tools PRIVATE mod-tools-lib)
+
+enable_testing()
+add_executable(mod-tools-tests tests/overlay_test.cpp)
+target_link_libraries(mod-tools-tests PRIVATE mod-tools-lib)
+add_test(NAME overlay COMMAND mod-tools-tests)

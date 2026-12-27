@@ -369,10 +369,15 @@ static auto apply_rose_sounds(wad::Index& overlay, wad::Index const& game, fs::p
         }
 
         // The target WAD (champion or locale) must be present in the overlay as
-        // a full replacement; add it if this is the first alias into it.
+        // a full replacement; add it if this is the first alias into it. A map
+        // WAD is only ever replaced when a mod ships one, never for an alias.
         auto const overlay_name = to_mount->name();
         auto overlay_mount = overlay.mounts.find(overlay_name);
         if (overlay_mount == overlay.mounts.end()) {
+            if (to_mount->relpath.generic_string().find("/Maps/") != std::string::npos) {
+                logw("rose_sounds: ignoring {}, it would replace map wad {}", to_path, overlay_name);
+                continue;
+            }
             overlay_mount = overlay.mounts.emplace(overlay_name, *to_mount).first;
         }
         overlay_mount->second.archive.entries.insert_or_assign(to_hash, from_entry->second);
@@ -513,16 +518,8 @@ static auto mod_mkoverlay(fs::path src, fs::path dst, fs::path game, fs::names m
         mod_queue.push_back(std::move(mod_index));
     }
 
-    auto overlay_index = wad::Index{};
     logi("Merging mods");
-    for (auto& mod_index : mod_queue) {
-        overlay_index.add_overlay_mod(game_index, mod_index);
-        std::erase_if(overlay_index.mounts, [&](auto const& entry) {
-            auto const& [mount_name, mounted] = entry;
-            return mounted.relpath.generic_string().find("/Maps/") != std::string::npos
-                && !mod_index.mounts.contains(mount_name);
-        });
-    }
+    auto overlay_index = wad::Index::overlay_from_mods(game_index, mod_queue);
 
     auto const rose_destinations = apply_rose_sounds(overlay_index, game_index, rose_list);
     restore_base_event_banks(overlay_index, game_index, mod_queue, rose_destinations);

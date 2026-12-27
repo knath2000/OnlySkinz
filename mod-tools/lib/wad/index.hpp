@@ -5,6 +5,7 @@
 #include <wad/mounted.hpp>
 #include <map>
 #include <set>
+#include <vector>
 
 namespace lol::wad {
     struct Index {
@@ -13,6 +14,9 @@ namespace lol::wad {
         static auto from_game_folder(fs::path const& game_path) -> Index;
 
         static auto from_mod_folder(fs::path const& mod_path) -> Index;
+
+        //! Merge mods, in order, on top of the game WADs they change.
+        static auto overlay_from_mods(Index const& game, std::vector<Index> const& mods) -> Index;
 
         auto write_to_directory(fs::path const& dir) const -> void;
 

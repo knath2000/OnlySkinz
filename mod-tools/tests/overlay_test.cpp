@@ -104,6 +104,66 @@ auto entry_shared_with_another_wad_keeps_the_game_data() -> void {
     CHECK(read(overlay, "briar", "shared/fx") == "game");
 }
 
+// A minimal property bin: the magic, then each path behind its 16-bit length.
+auto bin(std::vector<std::string_view> const& paths) -> std::string {
+    auto result = std::string{"PROP"};
+    for (auto path : paths) {
+        result.push_back(static_cast<char>(path.size() & 0xFF));
+        result.push_back(static_cast<char>(path.size() >> 8));
+        result.append(path);
+    }
+    return result;
+}
+
+constexpr auto MESH = std::string_view{"ASSETS/Characters/Briar/Skins/Base/Briar_Base.skn"};
+constexpr auto MOVED = std::string_view{"ASSETS/Characters/Briar/Skins/Base/Briar_Bas0.skn"};
+constexpr auto MOVED_NEXT = std::string_view{"ASSETS/Characters/Briar/Skins/Base/Briar_Bas1.skn"};
+constexpr auto TEXTURE = std::string_view{"ASSETS/Characters/Briar/Skins/Skin01/Body.tex"};
+
+// Map11 also has Briar's default mesh, as the real game does.
+auto game_with_shared_mesh(std::vector<Entry> const& extra_map_entries = {}) -> wad::Index {
+    auto map_entries = std::vector<Entry>{{MESH, "game mesh"}};
+    map_entries.insert(map_entries.end(), extra_map_entries.begin(), extra_map_entries.end());
+    return index("Game",
+                 {
+                     mounted("DATA/FINAL/Champions/Briar.wad.client",
+                             {{"skin0.bin", "game bin"}, {"linked.bin", "game bin"}, {MESH, "game mesh"}}),
+                     mounted("DATA/FINAL/Maps/Shipping/Map11.wad.client", map_entries),
+                 });
+}
+
+// Dropping the mesh would put the skin's textures on the default model.
+auto shared_mesh_is_moved_and_the_bins_follow_it() -> void {
+    auto const skin = bin({TEXTURE, MESH});
+    auto const linked = bin({MESH});
+    auto const mod = index("briar", {mounted("WAD/Briar.wad.client",
+                                             {{"skin0.bin", skin}, {"linked.bin", linked}, {MESH, "mod mesh"}})});
+    auto const overlay = wad::Index::overlay_from_mods(game_with_shared_mesh(), {mod});
+    CHECK(read(overlay, "briar", MESH) == "game mesh");
+    CHECK(read(overlay, "briar", MOVED) == "mod mesh");
+    CHECK(read(overlay, "briar", "skin0.bin") == bin({TEXTURE, MOVED}));
+    CHECK(read(overlay, "briar", "linked.bin") == bin({MOVED}));
+    CHECK(overlay.mounts.size() == 1);
+}
+
+auto moved_entry_does_not_replace_an_existing_one() -> void {
+    auto const skin = bin({MESH});
+    auto const mod = index("briar", {mounted("WAD/Briar.wad.client", {{"skin0.bin", skin}, {MESH, "mod mesh"}})});
+    auto const overlay = wad::Index::overlay_from_mods(game_with_shared_mesh({{MOVED, "game"}}), {mod});
+    CHECK(read(overlay, "briar", MOVED) == "<missing>");
+    CHECK(read(overlay, "briar", MOVED_NEXT) == "mod mesh");
+    CHECK(read(overlay, "briar", "skin0.bin") == bin({MOVED_NEXT}));
+}
+
+auto shared_bin_keeps_the_game_data() -> void {
+    auto const skin = bin({MESH});
+    auto const mod = index("briar", {mounted("WAD/Briar.wad.client", {{"skin0.bin", skin}, {MESH, "mod mesh"}})});
+    auto const overlay = wad::Index::overlay_from_mods(game_with_shared_mesh({{"skin0.bin", "game bin"}}), {mod});
+    CHECK(read(overlay, "briar", "skin0.bin") == "game bin");
+    CHECK(read(overlay, "briar", MESH) == "game mesh");
+    CHECK(read(overlay, "briar", MOVED) == "<missing>");
+}
+
 } // namespace
 
 int main() {
@@ -111,6 +171,9 @@ int main() {
     mod_order_does_not_change_which_wads_are_written();
     champion_mod_does_not_pull_in_map_wads();
     entry_shared_with_another_wad_keeps_the_game_data();
+    shared_mesh_is_moved_and_the_bins_follow_it();
+    moved_entry_does_not_replace_an_existing_one();
+    shared_bin_keeps_the_game_data();
     if (failures) return 1;
     std::puts("overlay: all tests passed");
 }

@@ -229,10 +229,35 @@ overlay: entries 1383  extra 1  missing 0  changed 2
   extra   0xdbbae407293bb760 -> also in: NOWHERE (safe)
 ```
 
-**Trade-off:** if a mod intentionally changes an asset that is shared between a
-champion and a map, that change will not appear (the game reads the map's
-version). The alternative — overlaying the full map WAD — is multiple GB. The
-skin's champion-specific assets are unaffected.
+**What this broke (fixed 2026-12-28):** the two skipped Briar entries are not
+cosmetic. They are `Briar_Base.skn` and `Briar_Base.skl`, the champion's default
+mesh and skeleton. Skins ship their own model under that path, so skipping it put
+the skin's textures on the default model: colors, sections and face all landed in
+the wrong places. In the game build of that date, 42 of 174 champions have their
+default mesh or skeleton in another WAD (mostly Map11, Map12 and Map30).
+
+`add_overlay_mod` now moves such an entry instead of dropping it. It stores the
+mod's version under an unused path of the same length (`Briar_Base.skn` becomes
+`Briar_Bas0.skn`) and rewrites that path in the mod's own `.bin` files. The
+original path keeps the game's data, so every mount still agrees:
+
+```text
+[INF] Moved shared entry ASSETS/.../Base/Briar_Base.skn to ASSETS/.../Base/Briar_Bas0.skn
+```
+
+The new path has the same length because strings in a `.bin` follow their
+length, and enclosing blocks store their size too.
+
+**Verified in the game (2026-12-28):** Street Demons Briar and Prestige Money
+Miser Mordekaiser (Vivid) were applied with this build, the log shows both
+models moved, and Kalyan confirmed the skins look right. The game accepts model
+files under names it does not ship. The other affected champions have not been
+tried. If one of them looks scrambled, search `patcher-diagnostic.log` for
+`Skipping shared entry`: that is a file the fix could not move.
+
+**Trade-off:** a shared entry that none of the mod's `.bin` files names as an
+`ASSETS/...` path is still skipped, and logged as `Skipping shared entry`. The
+alternative, overlaying the full map WAD, is multiple GB.
 
 ## Follow-up 3: Rose `rose_sounds.json` (quiet/missing sounds)
 

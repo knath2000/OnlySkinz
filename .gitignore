@@ -16,6 +16,11 @@ venv/
 # Docs: track design + troubleshooting notes, but not scratch output.
 docs/*
 !docs/*.md
+!docs/agents/
+!docs/adr/
+
+# Local issue tracker (private; this repo is public)
+.scratch/
 
 # mod-tools build artifacts
 mod-tools/build*/

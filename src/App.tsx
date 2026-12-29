@@ -1,8 +1,16 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
-import { Swords, Layers, Package, Settings as SettingsIcon, Star, ListChecks } from "lucide-react";
+import {
+  Swords,
+  Layers,
+  Package,
+  Settings as SettingsIcon,
+  Star,
+  ListChecks,
+  GalleryHorizontal,
+} from "lucide-react";
 import { useGamePath } from "./hooks/useGamePath";
 import { usePatcher } from "./hooks/usePatcher";
 import { useDownloads } from "./hooks/useDownloads";
@@ -15,14 +23,16 @@ import {
   ensureSkinCatalog,
   refreshCatalog,
   getCatalogAgeMs,
-  lookupChromaInfo,
   getSkinsForChampion,
   skinDownloadUrl,
 } from "./hooks/useSkinData";
 import { CATALOG_TTL } from "./lib/cache";
 import { useVersionCheck } from "./hooks/useVersionCheck";
 import { useGameUpdate } from "./hooks/useGameUpdate";
-import { getChampSelectChampion } from "./lib/commands";
+import { useChampSelect } from "./hooks/useChampSelect";
+import { useSkinCarousel } from "./hooks/useSkinCarousel";
+import { getChampSelectChampion, raiseWindow } from "./lib/commands";
+import { pickWithAntiRepeat } from "./lib/pick";
 import StatusBar from "./components/StatusBar";
 import DownloadBar from "./components/DownloadBar";
 import GamePathSelector from "./components/GamePathSelector";
@@ -33,24 +43,25 @@ import SelectedSkins from "./components/SelectedSkins";
 import Favorites from "./components/Favorites";
 import { favoriteKey, loadFavorites, saveFavorites } from "./lib/favorites";
 import Customs from "./components/Customs";
+import SkinCarousel, { SkinCarouselEmpty } from "./components/SkinCarousel";
 import Settings from "./components/Settings";
 import Toast from "./components/Toast";
 import UpdateBanner from "./components/UpdateBanner";
 import GameUpdateBanner from "./components/GameUpdateBanner";
-import type { Champion, DownloadedSkin, SkinSelection } from "./types";
+import type { Champion, SkinSelection } from "./types";
 import logo from "./assets/icon.png";
 
-type View = "champions" | "my-skins" | "favorites" | "selected" | "customs" | "settings";
+type View =
+  | "champ-select"
+  | "champions"
+  | "my-skins"
+  | "favorites"
+  | "selected"
+  | "customs"
+  | "settings";
 
 const GOD_MODE_KEY = "onlyskinz_god_mode";
-const GOD_LAST_KEY = "onlyskinz_god_last_skin";
-
-// Base-skin name shared by a skin and all of its chromas, so GOD mode can avoid
-// re-applying the same skin group two games in a row (e.g. "Mecha Aatrox" and
-// "Mecha Aatrox (Obsidian)").
-function skinGroupName(skinName: string): string {
-  return lookupChromaInfo(skinName)?.parentName ?? skinName;
-}
+const OPEN_ON_LOCK_IN_KEY = "onlyskinz_open_on_lock_in";
 
 /// Loads the persisted selection, upgrading the old one-skin-per-champion
 /// format (champion -> string) to the current champion -> string[] format.
@@ -73,26 +84,8 @@ function parseSelection(raw: string | null): SkinSelection {
   }
 }
 
-/// Picks a random candidate for a champion, avoiding the same skin group
-/// (base skin + its chromas) that was picked for that champion last time.
-/// The shared history is also used by GOD mode.
-function pickWithAntiRepeat(championName: string, candidates: DownloadedSkin[]): DownloadedSkin {
-  let history: Record<string, string> = {};
-  try {
-    history = JSON.parse(localStorage.getItem(GOD_LAST_KEY) ?? "{}");
-  } catch {}
-  const lastGroup = history[championName];
-  const pool = lastGroup
-    ? candidates.filter((c) => skinGroupName(c.skin_name) !== lastGroup)
-    : candidates;
-  const source = pool.length > 0 ? pool : candidates;
-  const pick = source[Math.floor(Math.random() * source.length)];
-  history[championName] = skinGroupName(pick.skin_name);
-  localStorage.setItem(GOD_LAST_KEY, JSON.stringify(history));
-  return pick;
-}
-
 const NAV_ITEMS: { id: View; label: string; icon: typeof Swords }[] = [
+  { id: "champ-select", label: "Champ Select", icon: GalleryHorizontal },
   { id: "champions", label: "Champions", icon: Swords },
   { id: "my-skins", label: "My Skins", icon: Layers },
   { id: "favorites", label: "Favorites", icon: Star },
@@ -116,9 +109,37 @@ function App() {
   const [appVersion, setAppVersion] = useState("");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [godMode, setGodMode] = useState(() => localStorage.getItem(GOD_MODE_KEY) === "1");
+  const [openOnLockIn, setOpenOnLockIn] = useState(
+    () => localStorage.getItem(OPEN_ON_LOCK_IN_KEY) !== "0"
+  );
   const [favorites, setFavorites] = useState<Set<string>>(() => loadFavorites());
   const [dismissedLeague, setDismissedLeague] = useState(false);
   const [dismissedAppUpdate, setDismissedAppUpdate] = useState(false);
+
+  // The tab to go back to after champ select. Null when it wasn't left for one.
+  const viewBeforeCarousel = useRef<View | null>(null);
+  const champSelect = useChampSelect();
+  const skinCarousel = useSkinCarousel({
+    champSelect,
+    enabled: openOnLockIn && status === "game-detected",
+    godMode,
+    selection: skinSelection,
+    customPaths: customs.enabledPaths,
+    apply: patcher.apply,
+    stop: patcher.stop,
+    onOpen: () => {
+      if (view === "champ-select") return;
+      viewBeforeCarousel.current = view;
+      setView("champ-select");
+    },
+    onEnd: () => {
+      const before = viewBeforeCarousel.current;
+      viewBeforeCarousel.current = null;
+      if (before) setView((current) => (current === "champ-select" ? before : current));
+    },
+  });
+  const { carousel } = skinCarousel;
+  const carouselOpen = view === "champ-select" && carousel !== null;
 
   const patcherError =
     typeof patcher.status === "object" && "Error" in patcher.status ? patcher.status.Error : null;
@@ -134,12 +155,7 @@ function App() {
 
   // Show window once webview is ready
   useEffect(() => {
-    const win = getCurrentWebviewWindow();
-    win.show();
-    win.setAlwaysOnTop(true).then(() => {
-      win.setFocus();
-      setTimeout(() => win.setAlwaysOnTop(false), 100);
-    });
+    raiseWindow().catch(() => {});
   }, []);
 
   // Preload caches
@@ -320,12 +336,16 @@ function App() {
   // "Re-apply" from the League-updated banner. Re-applying rebuilds the overlay
   // against the current build, which is the actual fix for a stale overlay.
   const handleReapply = useCallback(() => {
+    if (carouselOpen) {
+      skinCarousel.applyCentered();
+      return;
+    }
     if (!godMode && skinCount === 0 && customs.enabledCount === 0) {
       setToastMessage("Select skins to apply first.");
       return;
     }
     handleApply();
-  }, [godMode, skinCount, customs.enabledCount, handleApply]);
+  }, [carouselOpen, skinCarousel, godMode, skinCount, customs.enabledCount, handleApply]);
 
   const handleDownloadAll = useCallback(async () => {
     const [champions, skinIds] = await Promise.all([
@@ -347,7 +367,30 @@ function App() {
     await dl.downloadMultiple(items);
   }, [dl]);
 
+  function champSelectMessage(): string {
+    if (!openOnLockIn) return 'Turn on "Open on lock-in" in Settings to pick skins here.';
+    if (skinCarousel.championWithoutSkins) {
+      return `No downloaded skins for ${skinCarousel.championWithoutSkins}.`;
+    }
+    return "Lock in a champion to pick a skin.";
+  }
+
   function renderContent() {
+    if (view === "champ-select") {
+      return carousel ? (
+        <SkinCarousel
+          key={carousel.champion.id}
+          champion={carousel.champion}
+          tiles={carousel.tiles}
+          position={carousel.position}
+          usedOptions={carousel.usedOptions}
+          onMove={skinCarousel.moveTo}
+        />
+      ) : (
+        <SkinCarouselEmpty message={champSelectMessage()} />
+      );
+    }
+
     if (view === "settings") {
       return (
         <div className="flex-1 overflow-y-auto">
@@ -359,6 +402,11 @@ function App() {
             onGodModeChange={(on) => {
               setGodMode(on);
               localStorage.setItem(GOD_MODE_KEY, on ? "1" : "0");
+            }}
+            openOnLockIn={openOnLockIn}
+            onOpenOnLockInChange={(on) => {
+              setOpenOnLockIn(on);
+              localStorage.setItem(OPEN_ON_LOCK_IN_KEY, on ? "1" : "0");
             }}
             onTestInjector={patcher.testInjector}
             onSkinsCleared={async () => {
@@ -446,7 +494,8 @@ function App() {
 
   return (
     <div className="bg-charcoal-400 relative flex h-screen">
-      <aside className="border-border flex w-50 shrink-0 flex-col border-r">
+      {/* Above the page, because the logo is a little wider than the sidebar. */}
+      <aside className="border-border relative z-10 flex w-50 shrink-0 flex-col border-r">
         <div className="flex items-end gap-2.5 px-4 py-4 select-none">
           <img src={logo} alt="OnlySkinz" className="h-9 w-9" />
           <span className="font-logo text-gold-400 text-4xl leading-6 uppercase">OnlySkinz</span>
@@ -526,8 +575,20 @@ function App() {
           skinCount={skinCount}
           customCount={customs.enabledCount}
           godMode={godMode}
-          onApply={handleApply}
-          onStop={patcher.stop}
+          carouselOpen={carouselOpen}
+          applyPending={skinCarousel.pending}
+          onApply={() => {
+            if (carouselOpen) {
+              skinCarousel.applyCentered();
+              return;
+            }
+            skinCarousel.forgetApplied();
+            handleApply();
+          }}
+          onStop={() => {
+            skinCarousel.forgetApplied();
+            patcher.stop();
+          }}
         />
       </div>
 

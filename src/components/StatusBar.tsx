@@ -6,6 +6,10 @@ interface StatusBarProps {
   skinCount: number;
   customCount: number;
   godMode: boolean;
+  /** The carousel is showing, so Apply is for its skin and not the selection. */
+  carouselOpen: boolean;
+  /** The carousel is about to apply a skin. */
+  applyPending: boolean;
   onApply: () => void;
   onStop: () => void;
 }
@@ -32,7 +36,11 @@ function getStatusInfo(s: PatcherStatus): { label: string; dotClass: string; spi
     case "InGame":
       return { label: "In game", dotClass: "bg-success", spinner: false };
     case "GameExited":
-      return { label: "Game ended — ready for next...", dotClass: "bg-gold-400 animate-pulse", spinner: false };
+      return {
+        label: "Game ended — ready for next...",
+        dotClass: "bg-gold-400 animate-pulse",
+        spinner: false,
+      };
     default:
       return { label: "Ready", dotClass: "bg-ink-muted", spinner: false };
   }
@@ -43,15 +51,20 @@ export default function StatusBar({
   skinCount,
   customCount,
   godMode,
+  carouselOpen,
+  applyPending,
   onApply,
   onStop,
 }: StatusBarProps) {
-  const { label, dotClass, spinner } = getStatusInfo(patcherStatus);
+  const { label, dotClass, spinner } = applyPending
+    ? { ...getStatusInfo("Importing"), label: "Applying..." }
+    : getStatusInfo(patcherStatus);
   const isActive =
-    patcherStatus !== "Idle" && !(typeof patcherStatus === "object" && "Error" in patcherStatus);
+    applyPending ||
+    (patcherStatus !== "Idle" && !(typeof patcherStatus === "object" && "Error" in patcherStatus));
 
   const totalSelected = skinCount + customCount;
-  const canApply = (godMode || totalSelected > 0) && !isActive;
+  const canApply = (carouselOpen || godMode || totalSelected > 0) && !isActive;
 
   const countLabel = [
     skinCount > 0 ? `${skinCount} ${skinCount === 1 ? "skin" : "skins"}` : null,
@@ -74,13 +87,13 @@ export default function StatusBar({
       </span>
 
       <div className="ml-auto flex shrink-0 items-center gap-3">
-        {!isActive && godMode && (
+        {!isActive && !carouselOpen && godMode && (
           <span className="text-gold-400 border-gold-400/30 rounded-md border px-2 py-0.5 text-xs font-semibold tracking-wider select-none">
             GOD MODE
           </span>
         )}
 
-        {!isActive && countLabel && (
+        {!isActive && !carouselOpen && countLabel && (
           <span className="text-ink-muted text-xs tabular-nums select-none">{countLabel}</span>
         )}
 

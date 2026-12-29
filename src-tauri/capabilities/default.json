@@ -10,7 +10,6 @@
     "shell:allow-stdin-write",
     "shell:allow-kill",
     "shell:allow-open",
-    "dialog:allow-open",
-    "core:window:allow-show"
+    "dialog:allow-open"
   ]
 }

@@ -20,7 +20,8 @@
         "center": true,
         "decorations": true,
         "visible": false,
-        "focus": true
+        "focus": true,
+        "backgroundThrottling": "disabled"
       }
     ],
     "security": {

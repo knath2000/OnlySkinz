@@ -1,14 +1,18 @@
+mod champ_select;
 mod commands;
 mod console_user;
 mod game_build;
+mod lcu;
 mod mod_tools;
 mod overlay;
 mod patcher;
 mod state;
 mod workspace;
 
+use champ_select::ChampSelectWatcher;
 use state::AppState;
 use std::sync::{Arc, Mutex};
+use tauri::Manager;
 
 extern "C" {
     fn geteuid() -> u32;
@@ -223,6 +227,12 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Arc::new(Mutex::new(AppState::default())))
         .manage(patcher::Patcher::default())
+        .manage(ChampSelectWatcher::default())
+        .manage(commands::window::WindowBeforeCarousel::default())
+        .setup(|app| {
+            app.state::<ChampSelectWatcher>().start(app.handle().clone());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::autostart::is_autostart_enabled,
             commands::autostart::set_autostart,
@@ -231,6 +241,7 @@ pub fn run() {
             commands::game_path::set_game_path,
             commands::game_path::get_game_path,
             commands::lcu::get_champ_select_champion,
+            commands::lcu::get_champ_select_state,
             commands::patcher::apply_skins,
             commands::patcher::test_injector,
             commands::patcher::stop_patcher,
@@ -249,6 +260,9 @@ pub fn run() {
             commands::customs::remove_custom,
             commands::customs::clear_all_customs,
             commands::customs::get_customs_dir_size,
+            commands::window::open_carousel_window,
+            commands::window::close_carousel_window,
+            commands::window::raise_window,
             commands::open_url,
         ])
         .run(tauri::generate_context!())

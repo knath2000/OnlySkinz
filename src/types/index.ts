@@ -12,6 +12,13 @@ export type PatcherStatus =
   | "GameExited"
   | { Error: string };
 
+/// Champion select as reported by the backend. "none" includes after a dodge.
+export interface ChampSelect {
+  phase: "none" | "champSelect" | "gameStarting";
+  /// The player's champion once locked in, never while hovering.
+  lockedChampionId: number | null;
+}
+
 export interface Champion {
   id: string;     // "Aatrox" - used in DDragon image URLs
   key: string;    // "266" - numeric ID, matches LeagueSkins repo structure

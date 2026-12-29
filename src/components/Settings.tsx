@@ -1,6 +1,15 @@
 import { useState, useEffect, useCallback } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Power, FolderOpen, Trash2, Loader2, HardDrive, Sparkles, RefreshCw } from "lucide-react";
+import {
+  Power,
+  FolderOpen,
+  Trash2,
+  Loader2,
+  HardDrive,
+  Sparkles,
+  RefreshCw,
+  GalleryHorizontal,
+} from "lucide-react";
 import {
   getSkinsDirSize,
   getWorkDirSize,
@@ -20,6 +29,8 @@ interface SettingsProps {
   patcherActive: boolean;
   godMode: boolean;
   onGodModeChange: (on: boolean) => void;
+  openOnLockIn: boolean;
+  onOpenOnLockInChange: (on: boolean) => void;
   onTestInjector: (mode: string) => Promise<void>;
   onSkinsCleared: () => Promise<void>;
   onCustomsCleared: () => Promise<void>;
@@ -50,6 +61,8 @@ export default function Settings({
   patcherActive,
   godMode,
   onGodModeChange,
+  openOnLockIn,
+  onOpenOnLockInChange,
   onTestInjector,
   onSkinsCleared,
   onCustomsCleared,
@@ -261,6 +274,34 @@ export default function Settings({
               className={[
                 "absolute top-1 left-1 h-4 w-4 rounded-full bg-white transition-transform duration-200",
                 godMode ? "translate-x-4" : "translate-x-0",
+              ].join(" ")}
+            />
+          </button>
+        </div>
+        {/* Open on lock-in */}
+        <div className="flex items-center justify-between px-4 py-3.5">
+          <div className="flex items-center gap-3">
+            <GalleryHorizontal size={16} strokeWidth={1.5} className="text-gold-400" />
+            <div className="flex flex-col gap-0.5">
+              <span className="text-ink text-sm">Open on lock-in</span>
+              <span className="text-ink-muted text-xs">
+                When you lock in a champion, show its downloaded skins to pick from
+              </span>
+            </div>
+          </div>
+          <button
+            onClick={() => onOpenOnLockInChange(!openOnLockIn)}
+            aria-pressed={openOnLockIn}
+            className={[
+              "relative h-6 w-10 shrink-0 cursor-pointer rounded-full transition-colors duration-200",
+              "focus:outline-none",
+              openOnLockIn ? "bg-gold-400" : "bg-charcoal-100",
+            ].join(" ")}
+          >
+            <span
+              className={[
+                "absolute top-1 left-1 h-4 w-4 rounded-full bg-white transition-transform duration-200",
+                openOnLockIn ? "translate-x-4" : "translate-x-0",
               ].join(" ")}
             />
           </button>

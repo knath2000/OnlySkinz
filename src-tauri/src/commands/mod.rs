@@ -4,6 +4,7 @@ pub mod game_path;
 pub mod lcu;
 pub mod patcher;
 pub mod skins;
+pub mod window;
 
 use std::fs;
 use std::process::Command;

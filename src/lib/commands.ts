@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { PatcherStatus, DownloadedSkin, GameUpdateStatus } from "../types";
+import type { ChampSelect, PatcherStatus, DownloadedSkin, GameUpdateStatus } from "../types";
 import type { BatchDownload } from "./downloads";
 
 export async function detectGamePath(): Promise<string | null> {
@@ -20,6 +20,22 @@ export async function getGamePath(): Promise<string | null> {
 
 export async function getChampSelectChampion(): Promise<number | null> {
   return invoke<number | null>("get_champ_select_champion");
+}
+
+export async function getChampSelectState(): Promise<ChampSelect> {
+  return invoke<ChampSelect>("get_champ_select_state");
+}
+
+export async function openCarouselWindow(): Promise<void> {
+  return invoke("open_carousel_window");
+}
+
+export async function closeCarouselWindow(): Promise<void> {
+  return invoke("close_carousel_window");
+}
+
+export async function raiseWindow(): Promise<void> {
+  return invoke("raise_window");
 }
 
 export async function applySkins(zipPaths: string[]): Promise<void> {
